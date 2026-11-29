@@ -282,7 +282,7 @@ internal class DirectRelay(
                         return null
                     }
                     val expected = (ce - start + 1).toInt()
-                    val bytes = withContext(Dispatchers.IO) { body.readNBytes(expected) }
+                    val bytes = withContext(Dispatchers.IO) { body.readUpTo(expected) }
                     timing.totalMs = elapsedMs(t0)
                     timing.bytes = bytes.size.toLong()
                     if (bytes.size != expected) {
