@@ -729,7 +729,7 @@ class Bridge(net: BridgeNetwork, private val deps: BridgeDeps) {
      * speakers a split released.
      */
     private suspend fun applyGroups(reg: RendererRegistry) {
-        val read = sonos.refresh(reg.renderers().associate { it.udn to it.location })
+        val read = sonos.refresh(reg.renderers().associate { it.udn to it.location }, castingAtLastRead + castingNow(reg))
         // before the removals: a coordinator that joined another group is about to leave the registry
         for ((coordinator, loss) in read.losses) {
             val renderer = reg.renderers().filterIsInstance<Renderer>().firstOrNull { it.udn == coordinator } ?: continue
@@ -744,9 +744,12 @@ class Bridge(net: BridgeNetwork, private val deps: BridgeDeps) {
         reg.renderers().filterIsInstance<Renderer>().forEach { it.refreshGroupName() }
         toEmpty.values.removeAll { it < deps.clock() }
         reg.renderers().filterIsInstance<Renderer>().forEach { if (toEmpty.remove(it.udn) != null) it.clearAfterGroupCast() }
-        castingAtLastRead = reg.renderers().filterIsInstance<Renderer>().filter { it.casting }.mapTo(HashSet()) { it.udn }
+        castingAtLastRead = castingNow(reg)
         if (read.search) multicastSearch("ungroup")
     }
+
+    private fun castingNow(reg: RendererRegistry): Set<String> =
+        reg.renderers().filterIsInstance<Renderer>().filter { it.casting }.mapTo(HashSet()) { it.udn }
 
     // ------------------------------------------------------------------------------------------ SSDP wiring
 

@@ -169,6 +169,27 @@ class SonosGroupsTest {
     }
 
     @Test
+    @DisplayName("a stereo pair on its own that loses its bonded half has not broken up")
+    fun aLonePairThatLosesItsHalfHasNotBrokenUp() = runBlocking<Unit> {
+        everyoneSays(listOf(SonosGroup(LAMP, listOf(lamp, SonosMember(DESK, "Lamp", false)))))
+        refresh(mapOf(LAMP to "lamp"))
+        everyoneSays(listOf(SonosGroup(LAMP, listOf(lamp))))
+
+        assertEquals(mapOf(LAMP to GroupLoss(setOf(DESK), dissolved = false)), losses(mapOf(LAMP to "lamp")))
+    }
+
+    @Test
+    @DisplayName("a stereo pair on its own that joins another speaker's group has left its place")
+    fun aLonePairThatJoinsAnotherGroupHasLeft() = runBlocking<Unit> {
+        val half = SonosMember(DESK, "Lamp", false)
+        everyoneSays(listOf(SonosGroup(LAMP, listOf(lamp, half))))
+        refresh(mapOf(LAMP to "lamp"))
+        everyoneSays(listOf(SonosGroup(DECK, listOf(deck, lamp, half))))
+
+        assertEquals(mapOf(LAMP to GroupLoss(setOf(DESK), dissolved = true)), losses(mapOf(LAMP to "lamp")))
+    }
+
+    @Test
     @DisplayName("a coordinator removed from its group loses everyone else")
     fun aRemovedCoordinatorLosesEveryoneElse() = runBlocking<Unit> {
         everyoneSays(listOf(SonosGroup(LAMP, listOf(lamp, deck, desk))))
@@ -209,6 +230,36 @@ class SonosGroupsTest {
         repeat(3) { assertTrue(losses(mapOf(LAMP to "lamp")).isEmpty()) }
         everyoneSays(split)
         assertTrue(losses().isEmpty(), "forgotten, so its next answer starts afresh")
+    }
+
+    @Test
+    @DisplayName("a casting coordinator that misses reads still reports what its group lost")
+    fun aCastingCoordinatorsGroupOutlivesMissedReads() = runBlocking<Unit> {
+        everyoneSays(joined)
+        refresh()
+        answers.remove("lamp")
+        repeat(3) { assertTrue(groups.refresh(mapOf(LAMP to "lamp"), casting = setOf(LAMP)).losses.isEmpty()) }
+        assertNull(groups.groupName(LAMP) { null }, "the silent speaker is still forgotten for the cast menu")
+        everyoneSays(split)
+
+        assertEquals(
+            mapOf(LAMP to GroupLoss(setOf(DECK), dissolved = true)),
+            groups.refresh(mapOf(LAMP to "lamp"), casting = setOf(LAMP)).losses,
+        )
+        assertTrue(groups.refresh(mapOf(LAMP to "lamp"), casting = setOf(LAMP)).losses.isEmpty(), "reported once")
+    }
+
+    @Test
+    @DisplayName("what a silent coordinator said about its group is dropped once its cast is over")
+    fun aRememberedGroupIsDroppedWithTheCast() = runBlocking<Unit> {
+        everyoneSays(joined)
+        refresh()
+        answers.remove("lamp")
+        repeat(3) { groups.refresh(mapOf(LAMP to "lamp"), casting = setOf(LAMP)) }
+        groups.refresh(mapOf(LAMP to "lamp"))
+        everyoneSays(split)
+
+        assertTrue(groups.refresh(mapOf(LAMP to "lamp"), casting = setOf(LAMP)).losses.isEmpty())
     }
 
     @Test
