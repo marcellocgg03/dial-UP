@@ -13,6 +13,7 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 private const val SELF = "RINCON_AAA01400"
@@ -78,6 +79,10 @@ class BridgeSonosGroupTest {
         assertEquals(ownVolume, h.fakeRenderer.state.volume)
         assertEquals(Volume(42, true), renderer.doGetVolume())
         assertEquals(1, h.speakerCount("SnapshotGroupVolume"))
+        // a group volume that cannot be read is unknown, not the speaker's own and not a made-up level
+        h.fakeRenderer.bareFaultOn = setOf("GetGroupVolume")
+        assertNull(renderer.doGetVolume())
+        h.fakeRenderer.bareFaultOn = emptySet()
 
         h.fakeRenderer.state.zoneGroupState = alone
         h.awaitUntil("its own name back") { bridge.speakers.value.singleOrNull()?.name == own }

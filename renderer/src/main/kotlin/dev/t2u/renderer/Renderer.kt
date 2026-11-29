@@ -1592,7 +1592,7 @@ class Renderer(
         return speakerVolume.set(volume)
     }
 
-    override suspend fun doGetVolume(): Volume = speakerVolume.get()
+    override suspend fun doGetVolume(): Volume? = speakerVolume.get()
 
     /**
      * The position told to the sender. Normally the speaker's own RelTime plus the offset our ffmpeg started at. While

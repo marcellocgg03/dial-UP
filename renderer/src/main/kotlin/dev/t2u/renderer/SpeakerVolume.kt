@@ -25,21 +25,25 @@ internal class SpeakerVolume(private val soap: SoapTransport, private val coordi
         return levelSet
     }
 
-    /** The level (50 when the speaker does not answer) and mute. */
-    suspend fun get(): Volume {
+    /**
+     * The level and mute; null when the level cannot be read (no answer, or an answer that is no number). No level is made
+     * up for that case: it would be reported to the phone and held against the next volume button.
+     */
+    suspend fun get(): Volume? {
         val group = coordinatesGroup()
-        val level = if (group) {
+        val answer = if (group) {
             soap.safeCall(GROUP_RENDERING_CONTROL, "GetGroupVolume", "InstanceID" to 0)
         } else {
             soap.safeCall(RENDERING_CONTROL, "GetVolume", "InstanceID" to 0, "Channel" to "Master")
         }
+        val level = answer?.get("CurrentVolume")?.trim()?.toIntOrNull() ?: return null
         val mute = if (group) {
             soap.safeCall(GROUP_RENDERING_CONTROL, "GetGroupMute", "InstanceID" to 0)
         } else {
             soap.safeCall(RENDERING_CONTROL, "GetMute", "InstanceID" to 0, "Channel" to "Master")
         }
         return Volume(
-            level = if (level != null) level["CurrentVolume"]?.trim()?.toIntOrNull() ?: 0 else 50,
+            level = level,
             muted = mute?.get("CurrentMute")?.trim()?.lowercase() in listOf("1", "true"),
         )
     }
