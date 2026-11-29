@@ -34,6 +34,8 @@ import io.ktor.utils.io.readBuffer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.runBlocking
 import kotlinx.io.readByteArray
 import java.net.BindException
@@ -196,8 +198,10 @@ class DialServer(
             boundPort = resolveBoundPort(s)
         } catch (e: Throwable) {
             runCatching { s.stop(0, 0) }
-            // A cancelled start is not a bind failure: the engine is stopped above, the cancellation goes on as is.
-            if (e is CancellationException) throw e
+            // A cancelled start is not a bind failure: the engine is stopped above, the cancellation goes on as is. A failed
+            // bind also arrives as a CancellationException (the engine's own job was cancelled), so the caller's own state
+            // decides.
+            if (e is CancellationException) currentCoroutineContext().ensureActive()
             val cause = asyncFailure.get() ?: e
             throw cause as? BindException
                 ?: BindException("DIAL server cannot bind ${config.bindHost}:${config.port}: ${cause.message}").also { it.initCause(cause) }

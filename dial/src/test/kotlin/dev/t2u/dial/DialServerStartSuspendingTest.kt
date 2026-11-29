@@ -125,6 +125,18 @@ class DialServerStartSuspendingTest {
     }
 
     @Test
+    fun anEngineThatCannotBindThrowsBindException() = runBlocking<Unit> {
+        // port 0 skips the pre-check, and 192.0.2.1 (a documentation address) is on no interface: the engine's bind fails
+        val server = DialServer(DialConfig("nobind", "u-nobind", "192.0.2.1", 0)) {}
+        try {
+            val failure = runCatching { server.startSuspending() }.exceptionOrNull()
+            assertTrue(failure is BindException, "a failed engine bind must throw BindException, got $failure")
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test
     fun aCancelledStartIsRethrownAsCancellation() = runBlocking<Unit> {
         val server = DialServer(DialConfig("cancel", "u-cancel", "127.0.0.1", 0)) {}
         val reached = CompletableDeferred<Unit>()
