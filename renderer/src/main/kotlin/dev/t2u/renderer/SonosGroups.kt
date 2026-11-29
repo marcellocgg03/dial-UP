@@ -22,11 +22,26 @@ import java.util.concurrent.ConcurrentHashMap
 /** How often the Sonos speakers are asked about their groups (Metrolist's discovery interval). */
 const val SONOS_GROUP_POLL_MS = 15_000L
 
+/** How long a speaker that left a cast group may take to be running again and still be emptied. */
+const val LEFT_GROUP_CLEAR_MS = 60_000L
+
 /** A speaker that did not answer this many reads in a row is forgotten, and with it what it said about its group. */
 private const val MAX_MISSES = 2
 
 /** How many searches follow a speaker's release from a group while it is still not back. */
 private const val RELEASE_SEARCHES = 4
+
+/**
+ * What one [SonosGroups.refresh] found. [search] is true when a speaker released from a group is still not running, so a
+ * search should be sent. [losses] maps a coordinator to what its group has lost since its last answer.
+ */
+internal data class GroupRead(val search: Boolean, val losses: Map<String, GroupLoss>)
+
+/**
+ * The [speakers] a group lost. [dissolved] is true when its coordinator is left with none of the other rooms it had: it is
+ * on its own, no longer coordinates, or now leads only speakers that are new to it.
+ */
+internal data class GroupLoss(val speakers: Set<String>, val dissolved: Boolean)
 
 /**
  * [read] asks the speaker at a description URL for the household's groups and throws when it gets no answer. [present] is
@@ -74,9 +89,9 @@ internal class SonosGroups(
 
     /**
      * Asks every known Sonos speaker, [running] ones (UDN to description URL) and members that already left the menu,
-     * about its group. Returns true when a speaker released from a group is still not running, so a search should be sent.
+     * about its group.
      */
-    suspend fun refresh(running: Map<String, String>): Boolean {
+    suspend fun refresh(running: Map<String, String>): GroupRead {
         for ((udn, location) in running) {
             if (!isSonosRendererUdn(udn)) continue
             val seat = seats[udn]
@@ -97,8 +112,12 @@ internal class SonosGroups(
                 }
             }.awaitAll()
         }
+        val losses = HashMap<String, GroupLoss>()
         for ((udn, seat, groups) in answers) {
             val own = groups?.firstOrNull { group -> group.members.any { it.udn == udn } }
+            if (own != null) {
+                groupLoss(udn, seat.group, own)?.let { losses[udn] = it }
+            }
             when {
                 own != null -> seats[udn] = Seat(seat.location, own)
                 seat.misses + 1 >= MAX_MISSES -> seats.remove(udn)
@@ -110,11 +129,26 @@ internal class SonosGroups(
         _members.value = now
         for (udn in before - now) released[udn] = RELEASE_SEARCHES
         released.keys.removeAll { it in now || it in running }
-        if (released.isEmpty()) return false
+        val search = released.isNotEmpty()
         for (udn in released.keys.toList()) {
-            val left = released.getValue(udn) - 1
-            if (left <= 0) released.remove(udn) else released[udn] = left
+            val searches = released.getValue(udn) - 1
+            if (searches <= 0) released.remove(udn) else released[udn] = searches
         }
-        return true
+        return GroupRead(search, losses)
+    }
+
+    /**
+     * What the group [udn] coordinated [before] has lost [now], or null when it lost nobody; it loses all the others when
+     * [udn] no longer coordinates. Only [udn]'s own answers count, so an unanswered read loses nobody.
+     */
+    private fun groupLoss(udn: String, before: SonosGroup?, now: SonosGroup): GroupLoss? {
+        if (before?.coordinator != udn) return null
+        val kept = if (now.coordinator == udn) now.members.mapTo(HashSet()) { it.udn } else hashSetOf(udn)
+        val lost = before.members.map { it.udn }.filterTo(HashSet()) { it !in kept }
+        if (lost.isEmpty()) return null
+        // rooms, not speakers: the bonded half of a stereo pair does not keep a group together
+        val ownRoom = before.members.firstOrNull { it.udn == udn }?.zoneName
+        val roomKept = before.members.any { it.visible && it.zoneName != ownRoom && it.udn in kept }
+        return GroupLoss(lost, dissolved = !roomKept)
     }
 }
