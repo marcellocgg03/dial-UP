@@ -13,10 +13,12 @@ import kotlin.test.assertTrue
 
 private const val DECK = "rincon_aaa01400_mr"
 private const val LAMP = "rincon_bbb01400_mr"
+private const val DESK = "rincon_ccc01400_mr"
 
 class SonosGroupsTest {
     private val deck = SonosMember(DECK, "Deck", true)
     private val lamp = SonosMember(LAMP, "Lamp", true)
+    private val desk = SonosMember(DESK, "Desk", true)
     private val split = listOf(SonosGroup(DECK, listOf(deck)), SonosGroup(LAMP, listOf(lamp)))
     private val joined = listOf(SonosGroup(LAMP, listOf(deck, lamp)))
 
@@ -34,7 +36,9 @@ class SonosGroupsTest {
         answers["lamp"] = state
     }
 
-    private suspend fun refresh(running: Map<String, String> = both): Boolean = groups.refresh(running)
+    private suspend fun refresh(running: Map<String, String> = both): Boolean = groups.refresh(running).search
+
+    private suspend fun losses(running: Map<String, String> = both): Map<String, GroupLoss> = groups.refresh(running).losses
 
     @Test
     @DisplayName("a group is one target on its coordinator, named after its rooms in the listed order")
@@ -128,6 +132,83 @@ class SonosGroupsTest {
         refresh()
 
         assertFalse(groups.isMember(LAMP))
+    }
+
+    @Test
+    @DisplayName("a coordinator reports the speaker its group lost, once")
+    fun aCoordinatorReportsTheSpeakerItLost() = runBlocking<Unit> {
+        everyoneSays(joined)
+        assertTrue(losses().isEmpty(), "forming a group loses nobody")
+        assertTrue(losses(mapOf(LAMP to "lamp")).isEmpty(), "an unchanged group loses nobody")
+        everyoneSays(split)
+
+        assertEquals(mapOf(LAMP to GroupLoss(setOf(DECK), dissolved = true)), losses(mapOf(LAMP to "lamp")))
+        assertTrue(losses().isEmpty())
+    }
+
+    @Test
+    @DisplayName("a group that keeps another room has not broken up")
+    fun aGroupThatKeepsAnotherRoomHasNotBrokenUp() = runBlocking<Unit> {
+        everyoneSays(listOf(SonosGroup(LAMP, listOf(lamp, deck, desk))))
+        refresh()
+        assertTrue(losses().isEmpty())
+        everyoneSays(listOf(SonosGroup(LAMP, listOf(lamp, desk))))
+
+        assertEquals(mapOf(LAMP to GroupLoss(setOf(DECK), dissolved = false)), losses(mapOf(LAMP to "lamp")))
+    }
+
+    @Test
+    @DisplayName("a bonded speaker of the coordinator's room does not keep a group together")
+    fun aBondedSpeakerDoesNotKeepAGroupTogether() = runBlocking<Unit> {
+        val pair = SonosMember(DESK, "Lamp", false)
+        everyoneSays(listOf(SonosGroup(LAMP, listOf(lamp, pair, deck))))
+        refresh()
+        everyoneSays(listOf(SonosGroup(LAMP, listOf(lamp, pair))))
+
+        assertEquals(mapOf(LAMP to GroupLoss(setOf(DECK), dissolved = true)), losses(mapOf(LAMP to "lamp")))
+    }
+
+    @Test
+    @DisplayName("a coordinator removed from its group loses everyone else")
+    fun aRemovedCoordinatorLosesEveryoneElse() = runBlocking<Unit> {
+        everyoneSays(listOf(SonosGroup(LAMP, listOf(lamp, deck, desk))))
+        refresh()
+        // the Lamp is on its own and the Deck carries on with the Desk
+        everyoneSays(listOf(SonosGroup(LAMP, listOf(lamp)), SonosGroup(DECK, listOf(deck, desk))))
+
+        assertEquals(mapOf(LAMP to GroupLoss(setOf(DECK, DESK), dissolved = true)), losses(mapOf(LAMP to "lamp")))
+    }
+
+    @Test
+    @DisplayName("a coordinator that moves to speakers new to it has left its group")
+    fun aCoordinatorThatMovesToNewSpeakersHasLeftItsGroup() = runBlocking<Unit> {
+        everyoneSays(joined)
+        refresh()
+        everyoneSays(listOf(SonosGroup(LAMP, listOf(lamp, desk))))
+
+        assertEquals(mapOf(LAMP to GroupLoss(setOf(DECK), dissolved = true)), losses(mapOf(LAMP to "lamp")))
+    }
+
+    @Test
+    @DisplayName("a coordinator that joins another speaker's group loses its own members")
+    fun aCoordinatorThatBecomesAMemberLosesItsMembers() = runBlocking<Unit> {
+        everyoneSays(joined)
+        refresh()
+        everyoneSays(listOf(SonosGroup(DECK, listOf(deck, lamp))))
+
+        assertEquals(mapOf(LAMP to GroupLoss(setOf(DECK), dissolved = true)), losses(mapOf(LAMP to "lamp")))
+    }
+
+    @Test
+    @DisplayName("a coordinator that stops answering has lost nobody")
+    fun anUnansweredReadLosesNobody() = runBlocking<Unit> {
+        everyoneSays(joined)
+        refresh()
+        answers.remove("lamp")
+
+        repeat(3) { assertTrue(losses(mapOf(LAMP to "lamp")).isEmpty()) }
+        everyoneSays(split)
+        assertTrue(losses().isEmpty(), "forgotten, so its next answer starts afresh")
     }
 
     @Test

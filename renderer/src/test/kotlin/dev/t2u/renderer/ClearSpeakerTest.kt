@@ -150,6 +150,48 @@ class ClearSpeakerTest {
     }
 
     @Test
+    @DisplayName("after a group cast, a renderer that loaded nothing stops and empties one of this app's streams")
+    fun aLeftSpeakerIsEmptied() {
+        withFake { fake ->
+            RendererHarness(fake).use { h ->
+                h.renderer.init()
+                fake.state.currentUri = "http://127.0.0.1:8000/stream/00000000000000000000000000000001.m4a"
+                val before = fake.calls.size
+
+                h.renderer.clearAfterGroupCast()
+
+                assertEquals(1, fake.calls.drop(before).count { it.action == "Stop" })
+                assertEquals("", fake.state.currentUri)
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("after a group cast, another source and a new cast are left alone")
+    fun aLeftSpeakerOnAnotherSourceOrANewCastIsLeftAlone() {
+        withFake { fake ->
+            RendererHarness(fake).use { h ->
+                h.renderer.init()
+                fake.state.currentUri = OTHER
+                val before = fake.calls.size
+
+                h.renderer.clearAfterGroupCast()
+
+                val after = fake.calls.drop(before)
+                assertTrue(after.none { it.action == "Stop" || it.action == "SetAVTransportURI" }, "sent ${after.actions()}")
+                assertEquals(OTHER, fake.state.currentUri)
+
+                assertTrue(h.renderer.play(Video(DQW), 0.0))
+                val loaded = fake.state.currentUri
+                h.renderer.clearAfterGroupCast()
+
+                assertEquals(loaded, fake.state.currentUri)
+                assertTrue(clearsSent(fake).isEmpty())
+            }
+        }
+    }
+
+    @Test
     @DisplayName("the clear runs after a sender Stop, which alone leaves the track loaded")
     fun clearRunsAfterSenderStop() {
         withFake { fake ->

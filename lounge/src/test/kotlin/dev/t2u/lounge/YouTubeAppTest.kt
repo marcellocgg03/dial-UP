@@ -1095,6 +1095,26 @@ class YouTubeAppTest {
     }
 
     @Test
+    fun aPlaybackFailureAfterTheSenderVanishedResetsTheStoppedPlayer() = run<Unit> {
+        val a = startedApp(AppOptions("T2U test", "T2U", "Test", store, resetPlayerOnDisconnect = ResetPlayerOnDisconnectPolicy.ALL_EXPLICITLY_DISCONNECTED))
+        connect()
+        castAndPlay("VID00000001")
+        rpc("cl", "pause")
+        awaitUntil(what = "paused") { player.status == PlayerStatus.PAUSED }
+        rpc("cl", "loungeStatus", loungeStatus(emptyList(), "dev-1", ui = null))
+        awaitUntil(what = "implicit disconnect") { disconnects.isNotEmpty() }
+        barrier("cl")
+        val screenGone = count("cl", "loungeScreenDisconnected")
+
+        // another source takes the speaker: the cast is over, although there is nobody left to tell
+        player.reportPlaybackFailure("the speaker was taken over by another source")
+
+        awaitUntil(what = "player reset") { player.status == PlayerStatus.IDLE }
+        assertEquals(1, clearCount())
+        assertEquals(screenGone, count("cl", "loungeScreenDisconnected"), "there is no sender to tell")
+    }
+
+    @Test
     fun aPlaybackFailureWithoutASenderPostsNothing() = run<Unit> {
         startedApp()
         player.reportPlaybackFailure("the speaker never started playing")

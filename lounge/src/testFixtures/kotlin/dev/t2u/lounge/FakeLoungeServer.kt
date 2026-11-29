@@ -121,9 +121,9 @@ class FakeLoungeServer : AutoCloseable {
         server.stop(50, 500)
     }
 
-    /** Queues every chunk of the recorded rpc-<theme>.txt (placeholders substituted, chunks re-framed). */
-    fun replayRecorded(theme: String) {
-        for (payload in splitChunks(fixture("rpc-$theme.txt"))) push(theme, substitute(payload))
+    /** Queues the chunks of the recorded rpc-<theme>.txt (placeholders substituted, chunks re-framed), all but the last [dropLast]. */
+    fun replayRecorded(theme: String, dropLast: Int = 0) {
+        for (payload in splitChunks(fixture("rpc-$theme.txt")).dropLast(dropLast)) push(theme, substitute(payload))
     }
 
     /** Frames [payloadJson] the way the lounge does (length counts the payload plus its trailing newline) and queues it. */

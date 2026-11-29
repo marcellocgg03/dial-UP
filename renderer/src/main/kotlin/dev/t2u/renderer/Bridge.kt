@@ -200,6 +200,15 @@ class Bridge(net: BridgeNetwork, private val deps: BridgeDeps) {
         present = { udn -> registry?.isRunning(udn) == true || deps.hidden?.contains(udn) == true },
     )
 
+    /** Speakers that left a cast group and are still to be emptied, each with the time that is given up. Only the group watch's. */
+    private val toEmpty = HashMap<String, Long>()
+
+    /**
+     * The speakers with a cast at the last group read. A coordinator that joins another group is released as taken over by
+     * its own poll, usually before the next read, and its former members are still to be emptied. Only the group watch's.
+     */
+    private var castingAtLastRead = emptySet<String>()
+
     /**
      * What the receivers advertised, by uuid. The bridge owns this list so a responder built later (a housekeeping repair
      * after a failed rebind step or a deaf responder) has something to serve. A rebind does not copy it: the receivers
@@ -714,15 +723,29 @@ class Bridge(net: BridgeNetwork, private val deps: BridgeDeps) {
         }
     }
 
-    /** Takes group members out of the registry, renames the coordinators and searches for speakers a split released. */
+    /**
+     * Marks the speakers that left a cast group to be emptied and ends the cast of a group that broke up, takes group members
+     * out of the registry, renames the coordinators, empties the marked speakers once they are running and searches for
+     * speakers a split released.
+     */
     private suspend fun applyGroups(reg: RendererRegistry) {
-        val search = sonos.refresh(reg.renderers().associate { it.udn to it.location })
+        val read = sonos.refresh(reg.renderers().associate { it.udn to it.location })
+        // before the removals: a coordinator that joined another group is about to leave the registry
+        for ((coordinator, loss) in read.losses) {
+            val renderer = reg.renderers().filterIsInstance<Renderer>().firstOrNull { it.udn == coordinator } ?: continue
+            if (!renderer.casting && coordinator !in castingAtLastRead) continue
+            loss.speakers.forEach { toEmpty[it] = deps.clock() + LEFT_GROUP_CLEAR_MS }
+            if (loss.dissolved) renderer.endGroupCast()
+        }
         // decided first: removing a coordinator changes who counts as a member
         for (udn in reg.renderers().map { it.udn }.filter { sonos.isMember(it) }) {
             reg.remove(udn, "grouped", "in the Sonos group of ${sonos.coordinatorOf(udn)}")
         }
         reg.renderers().filterIsInstance<Renderer>().forEach { it.refreshGroupName() }
-        if (search) multicastSearch("ungroup")
+        toEmpty.values.removeAll { it < deps.clock() }
+        reg.renderers().filterIsInstance<Renderer>().forEach { if (toEmpty.remove(it.udn) != null) it.clearAfterGroupCast() }
+        castingAtLastRead = reg.renderers().filterIsInstance<Renderer>().filter { it.casting }.mapTo(HashSet()) { it.udn }
+        if (read.search) multicastSearch("ungroup")
     }
 
     // ------------------------------------------------------------------------------------------ SSDP wiring
