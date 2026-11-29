@@ -542,7 +542,7 @@ class PlayerTest {
     fun getVolumeClampsTheLevelTo0To100() = runBlocking {
         val player = FakePlayer()
         player.volume = Volume(140, false)
-        assertEquals(100, player.getVolume().level)
+        assertEquals(100, player.getVolume()?.level)
         player.volume = Volume(-5, true)
         assertEquals(Volume(0, true), player.getVolume())
     }

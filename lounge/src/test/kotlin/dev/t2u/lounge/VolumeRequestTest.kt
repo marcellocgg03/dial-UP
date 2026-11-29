@@ -42,6 +42,12 @@ class VolumeRequestTest {
     }
 
     @Test
+    fun anUnknownCurrentLevelKeepsTheRequest() {
+        assertEquals(DirectedVolume(12, false), directVolume(requested = 12, delta = 2, current = null))
+        assertEquals(DirectedVolume(8, false), directVolume(requested = 8, delta = -2, current = null))
+    }
+
+    @Test
     fun aZeroDeltaKeepsTheRequest() {
         assertEquals(DirectedVolume(10, false), directVolume(requested = 10, delta = 0, current = 40))
         assertEquals(DirectedVolume(90, false), directVolume(requested = 90, delta = 0, current = 40))

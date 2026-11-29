@@ -627,9 +627,9 @@ class YouTubeApp(
         }
         session.cancelDeferredSend(VOLUME_SEND_KEY)
         val current = player.getVolume()
-        val directed = directVolume(level, delta, current.level)
+        val directed = directVolume(level, delta, current?.level)
         if (directed.conflicted) {
-            note("volumeDirectionConflict", "requested" to level, "current" to current.level, "delta" to delta)
+            note("volumeDirectionConflict", "requested" to level, "current" to current?.level, "delta" to delta)
         }
         val wanted = Volume(directed.level, requestedMute(payload))
         if (wanted == current) {
@@ -917,7 +917,9 @@ class YouTubeApp(
         return OutgoingMessage.onHasPreviousNextChanged(aid, nav)
     }
 
-    private fun postVolume(session: Session, aid: Int?, volume: Volume, defer: Boolean = true) {
+    /** Reports [volume] to the sender; nothing when it is null (the speaker's volume could not be read). */
+    private fun postVolume(session: Session, aid: Int?, volume: Volume?, defer: Boolean = true) {
+        if (volume == null) return
         post(
             session,
             listOf(OutgoingMessage.onVolumeChanged(aid, volume)),

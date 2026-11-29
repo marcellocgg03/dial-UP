@@ -53,6 +53,9 @@ class FakeState {
 
     @Volatile var mute: Boolean = false
 
+    /** What GetVolume answers as CurrentVolume instead of [volume], when not null (a speaker whose answer is no number). */
+    @Volatile var volumeReply: String? = null
+
     @Volatile var currentUri: String = ""
 
     @Volatile var nextUri: String = ""
@@ -279,7 +282,7 @@ class FakeRenderer(
                     "<RelTime>${state.relTime ?: if (relTimeFollowsPlay) followedRelTime() else "0:01:05"}</RelTime>" +
                     "<TrackMetaData>${xmlText(state.trackMetaData ?: state.currentMetaData)}</TrackMetaData>"
             "GetMediaInfo" -> out = "<CurrentURI>${xmlText(state.currentUri)}</CurrentURI>"
-            "GetVolume" -> out = "<CurrentVolume>${state.volume}</CurrentVolume>"
+            "GetVolume" -> out = "<CurrentVolume>${state.volumeReply ?: state.volume}</CurrentVolume>"
             "GetMute" -> out = "<CurrentMute>${if (state.mute) 1 else 0}</CurrentMute>"
             "GetProtocolInfo" -> out = "<Source></Source><Sink>$sink</Sink>"
         }

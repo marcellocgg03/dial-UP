@@ -29,7 +29,8 @@ data class PlayerState(
     val queue: PlaylistState,
     val position: Double,
     val duration: Double,
-    val volume: Volume,
+    /** Null when the speaker's volume could not be read. */
+    val volume: Volume?,
     val cpn: String,
     val buffering: Boolean = false,
 ) {
@@ -174,7 +175,7 @@ abstract class Player {
     abstract suspend fun doStop(): Boolean
     abstract suspend fun doSeek(position: Double): Boolean
     abstract suspend fun doSetVolume(volume: Volume): Boolean
-    abstract suspend fun doGetVolume(): Volume
+    abstract suspend fun doGetVolume(): Volume?
     abstract suspend fun doGetPosition(): Double
     abstract suspend fun doGetDuration(): Double
 
@@ -383,9 +384,9 @@ abstract class Player {
         }
     }
 
-    /** The speaker's volume with the level clamped to 0..100. */
-    suspend fun getVolume(): Volume {
-        val v = doGetVolume()
+    /** The speaker's volume with the level clamped to 0..100; null when it could not be read. */
+    suspend fun getVolume(): Volume? {
+        val v = doGetVolume() ?: return null
         return Volume(v.level.coerceIn(0, 100), v.muted)
     }
 
@@ -396,7 +397,7 @@ abstract class Player {
     /** Sets the mute policy; when turned on while muted at a level above 0, sets the level to 0. */
     suspend fun setZeroVolumeLevelOnMute(value: Boolean, aid: Int? = null) {
         zeroVolumeLevelOnMute = value
-        val currentVolume = getVolume()
+        val currentVolume = getVolume() ?: return
         if (value && currentVolume.muted && currentVolume.level > 0) {
             setVolume(currentVolume, aid)
         }
