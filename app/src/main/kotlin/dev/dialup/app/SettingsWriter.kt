@@ -3,6 +3,7 @@
 package dev.dialup.app
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExecutorCoroutineDispatcher
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -47,4 +48,13 @@ object SettingsWriter {
 
     /** Runs [block] on the writer thread, after every write posted before it. */
     suspend fun <T> run(block: () -> T): T = writer.run(block)
+}
+
+/**
+ * Runs [block] off the calling thread, after every settings write posted before this call: for work that reads a setting
+ * just changed from the screen and does network work, which Android refuses on the main thread.
+ */
+internal suspend fun <T> afterSettingsWrites(block: suspend () -> T): T {
+    SettingsWriter.run { }
+    return withContext(Dispatchers.IO) { block() }
 }

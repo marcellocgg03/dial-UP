@@ -95,8 +95,9 @@ class SettingsModel(context: Context, private val scope: CoroutineScope) {
 
         override val casting: StateFlow<Int> = model.casting
 
+        // The prefix was only posted to the writer, and the new names are announced on the network.
         override suspend fun refreshNames() {
-            model.cast.value?.currentBridge()?.refreshNames()
+            afterSettingsWrites { model.cast.value?.currentBridge()?.refreshNames() }
         }
 
         override suspend fun clearCache(): Int? = withContext(Dispatchers.IO) {
