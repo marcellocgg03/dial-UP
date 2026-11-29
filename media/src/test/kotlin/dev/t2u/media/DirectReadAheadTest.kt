@@ -17,6 +17,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import java.io.ByteArrayInputStream
+import java.io.FilterInputStream
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
@@ -144,6 +145,34 @@ class DirectReadAheadTest {
 
             assertEquals(100, seen.count { it.range != null })
             assertTrue(up.calls.size <= 12, "100 speaker requests caused ${up.calls.size} upstream calls (device log: one each)")
+        }
+    }
+
+    /** A body as Android below API 33 has it: InputStream.readNBytes does not exist there. */
+    private class BeforeApi33Stream(bytes: ByteArray) : FilterInputStream(ByteArrayInputStream(bytes)) {
+        override fun readNBytes(len: Int): ByteArray = throw NoSuchMethodError("InputStream.readNBytes is API 33")
+
+        override fun readNBytes(b: ByteArray, off: Int, len: Int): Int = throw NoSuchMethodError("InputStream.readNBytes is API 33")
+    }
+
+    @Test
+    @DisplayName("read-ahead reads the upstream body without InputStream.readNBytes, which Android below API 33 does not have")
+    fun readAheadNeedsNoReadNBytes() {
+        runBlocking {
+            val data = payload(1_000_000, salt = 11)
+            val counting = CountingUpstream({ _, _ -> data })
+            val old = object : UpstreamFetcher {
+                override suspend fun fetch(request: UpstreamRequest): UpstreamResponse {
+                    val r = counting.fetch(request)
+                    return UpstreamResponse(r.status, r.headers, BeforeApi33Stream(r.body!!.readBytes()))
+                }
+            }
+            val ms = serve(CachingTestResolver(), old)
+            val path = register(ms)
+
+            for (i in 0 until 8) scan(ms, path, data, i * 6144)
+
+            assertTrue(counting.calls.size < 8, "read-ahead answered none of the ranges: ${counting.calls.map { it.range }}")
         }
     }
 

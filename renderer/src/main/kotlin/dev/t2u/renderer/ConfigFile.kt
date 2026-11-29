@@ -4,6 +4,7 @@ package dev.t2u.renderer
 // and debug switches). Pure JVM; reading the file from app storage is left to the caller.
 
 import dev.t2u.media.YTDLP_CHANNELS
+import dev.t2u.media.readUpTo
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -35,7 +36,7 @@ data class ConfigFileResult(
 fun loadConfigFile(file: File, base: Config): ConfigFileResult {
     if (!file.isFile) return ConfigFileResult(base, emptyList(), false)
     val bytes = try {
-        file.inputStream().use { it.readNBytes(MAX_CONFIG_FILE_BYTES + 1) }
+        file.inputStream().use { it.readUpTo(MAX_CONFIG_FILE_BYTES + 1) }
     } catch (_: IOException) {
         return ConfigFileResult(base, listOf("config.json ignored: could not be read"), true)
     }
