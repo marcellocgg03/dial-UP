@@ -38,8 +38,9 @@ private const val RELEASE_SEARCHES = 4
 internal data class GroupRead(val search: Boolean, val losses: Map<String, GroupLoss>)
 
 /**
- * The [speakers] a group lost. [dissolved] is true when its coordinator is left with none of the other rooms it had: it is
- * on its own, no longer coordinates, or now leads only speakers that are new to it.
+ * The [speakers] a group lost. [dissolved] is true when its coordinator no longer coordinates, or is left with none of the
+ * other rooms it had: it is on its own, or now leads only speakers that are new to it. A coordinator that had no other room
+ * (a stereo pair on its own) has not broken up by losing its bonded speaker.
  */
 internal data class GroupLoss(val speakers: Set<String>, val dissolved: Boolean)
 
@@ -62,6 +63,9 @@ internal class SonosGroups(
 
     /** The speakers that are out of the cast menu because another speaker coordinates their group. */
     val members: StateFlow<Set<String>> = _members.asStateFlow()
+
+    /** The last answer of a casting speaker that has since been forgotten for missing reads, so its next one is compared. */
+    private val remembered = HashMap<String, SonosGroup>()
 
     /** Speakers released from a group and not back yet, with the number of searches still owed to each. */
     private val released = HashMap<String, Int>()
@@ -89,14 +93,16 @@ internal class SonosGroups(
 
     /**
      * Asks every known Sonos speaker, [running] ones (UDN to description URL) and members that already left the menu,
-     * about its group.
+     * about its group. For a speaker in [casting] (UDNs with a cast on them) the group it last answered is kept through any
+     * number of missed reads, for the losses only: the cast menu forgets a silent speaker either way.
      */
-    suspend fun refresh(running: Map<String, String>): GroupRead {
+    suspend fun refresh(running: Map<String, String>, casting: Set<String> = emptySet()): GroupRead {
         for ((udn, location) in running) {
             if (!isSonosRendererUdn(udn)) continue
             val seat = seats[udn]
             if (seat == null || seat.location != location) seats[udn] = Seat(location, seat?.group)
         }
+        remembered.keys.retainAll(casting)
         val asked = seats.entries.map { it.key to it.value }
         val answers = coroutineScope {
             asked.map { (udn, seat) ->
@@ -116,11 +122,15 @@ internal class SonosGroups(
         for ((udn, seat, groups) in answers) {
             val own = groups?.firstOrNull { group -> group.members.any { it.udn == udn } }
             if (own != null) {
-                groupLoss(udn, seat.group, own)?.let { losses[udn] = it }
+                groupLoss(udn, seat.group ?: remembered[udn], own)?.let { losses[udn] = it }
+                remembered.remove(udn)
             }
             when {
                 own != null -> seats[udn] = Seat(seat.location, own)
-                seat.misses + 1 >= MAX_MISSES -> seats.remove(udn)
+                seat.misses + 1 >= MAX_MISSES -> {
+                    if (udn in casting) seat.group?.let { remembered[udn] = it }
+                    seats.remove(udn)
+                }
                 else -> seats[udn] = seat.copy(misses = seat.misses + 1)
             }
         }
@@ -148,7 +158,8 @@ internal class SonosGroups(
         if (lost.isEmpty()) return null
         // rooms, not speakers: the bonded half of a stereo pair does not keep a group together
         val ownRoom = before.members.firstOrNull { it.udn == udn }?.zoneName
-        val roomKept = before.members.any { it.visible && it.zoneName != ownRoom && it.udn in kept }
-        return GroupLoss(lost, dissolved = !roomKept)
+        val otherRooms = before.members.filter { it.visible && it.zoneName != ownRoom }
+        val noRoomKept = otherRooms.isNotEmpty() && otherRooms.none { it.udn in kept }
+        return GroupLoss(lost, dissolved = now.coordinator != udn || noRoomKept)
     }
 }
