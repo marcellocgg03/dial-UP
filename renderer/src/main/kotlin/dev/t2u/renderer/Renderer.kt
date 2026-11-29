@@ -1289,6 +1289,42 @@ class Renderer(
             pending = null
         }
         if (!loadedThisSession) return
+        stopAndEmpty()
+    }
+
+    /** True while a cast is on this speaker: playing, paused, loading or stopped with its queue. */
+    val casting: Boolean get() = status != PlayerStatus.IDLE
+
+    /**
+     * The Sonos group this speaker coordinated broke up: a cast on it is ended for the phone, and the speaker is stopped and
+     * emptied whatever the clear-when-cast-ends setting says.
+     */
+    suspend fun endGroupCast() {
+        if (destroyed || !casting) return
+        note("info", "the Sonos group broke up: ending the cast")
+        try {
+            receiver?.endCast("the Sonos group broke up")
+            // endCast does nothing when no sender is connected
+            if (casting) reset()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            note("warn", "Ending the group's cast failed (${e.javaClass.simpleName})")
+        }
+        clearSpeaker()
+    }
+
+    /**
+     * This speaker left a group that was being cast to: a stream of this app that it still holds is stopped and emptied,
+     * although this renderer never loaded it. Another source is left alone, and so is a speaker a new cast has started on.
+     */
+    suspend fun clearAfterGroupCast() {
+        if (destroyed || casting) return
+        stopAndEmpty()
+    }
+
+    /** The speaker side of a clear: only one of this app's streams is stopped and emptied, bounded, and it never throws. */
+    private suspend fun stopAndEmpty() {
         val run = ClearRun()
         try {
             // A load that is sending its URI must not go on to Play once the URI has landed: cancel it now, then wait for the call.

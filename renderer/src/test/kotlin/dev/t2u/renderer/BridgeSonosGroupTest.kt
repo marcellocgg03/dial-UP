@@ -7,6 +7,7 @@ package dev.t2u.renderer
 // Every test is `= h.run<Unit> { ... }`: JUnit silently skips a test whose expression body returns a value.
 
 import dev.t2u.lounge.Volume
+import kotlinx.coroutines.delay
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
@@ -16,6 +17,13 @@ import kotlin.test.assertTrue
 
 private const val SELF = "RINCON_AAA01400"
 private const val OTHER = "RINCON_BBB01400"
+private const val THIRD = "RINCON_CCC01400"
+
+/**
+ * The recorded session ends with the phone leaving (a lounge status without it, then remoteDisconnected). Both chunks are
+ * left out, so a sender is still there when the group changes.
+ */
+private const val SENDER_LEAVES = 2
 
 class BridgeSonosGroupTest {
     private val h = BridgeHarness(rendererUdn = "${SELF}_MR")
@@ -31,6 +39,22 @@ class BridgeSonosGroupTest {
         """<ZoneGroupState><ZoneGroups><ZoneGroup Coordinator="$coordinator">${members.joinToString("")}</ZoneGroup></ZoneGroups></ZoneGroupState>"""
 
     private val alone = state(SELF, member(SELF, "Lamp"))
+
+    /**
+     * Casts the recorded session to the speaker and waits until it holds the stream, has stopped loading (the replay may
+     * load more than once) and counts as casting.
+     */
+    private suspend fun castAndSettle(bridge: Bridge) {
+        h.launch(bridge)
+        h.lounge.replayRecorded("cl", dropLast = SENDER_LEAVES)
+        h.awaitUntil("the speaker holding our stream") { h.fakeRenderer.state.currentUri.contains("/stream/") }
+        var loads: Int
+        do {
+            loads = h.speakerCount("SetAVTransportURI")
+            delay(2_000)
+        } while (h.speakerCount("SetAVTransportURI") != loads)
+        h.awaitUntil("the cast counted") { bridge.castCount.value.casting == 1 }
+    }
 
     @Test
     @DisplayName("a coordinator takes the group's name and gets its own back after the split")
@@ -62,6 +86,70 @@ class BridgeSonosGroupTest {
         assertEquals(17, h.fakeRenderer.state.volume)
         assertEquals(42, h.fakeRenderer.state.groupVolume)
         assertEquals(1, bridge.castCount.value.total)
+    }
+
+    @Test
+    @DisplayName("a split ends the group's cast and empties the speaker, with clear-when-cast-ends off")
+    fun aSplitEndsAndClearsTheGroupsCast() = h.run<Unit> {
+        h.fakeRenderer.state.zoneGroupState = alone
+        val bridge = h.newBridge(clearOnCastEnd = { false }, sonosGroupPollMs = 100)
+        bridge.start()
+        h.awaitUntil("the speaker listed") { bridge.speakers.value.size == 1 }
+        castAndSettle(bridge)
+
+        // forming the group ends nothing
+        h.fakeRenderer.state.zoneGroupState = state(SELF, member(OTHER, "Deck"), member(SELF, "Lamp"))
+        h.awaitUntil("the group name") { bridge.speakers.value.singleOrNull()?.grouped == true }
+        assertTrue(h.fakeRenderer.state.currentUri.contains("/stream/"))
+        assertEquals(1, bridge.castCount.value.casting)
+
+        h.fakeRenderer.state.zoneGroupState = alone
+        h.awaitUntil("the speaker emptied") { h.fakeRenderer.state.currentUri.isEmpty() }
+        h.awaitUntil("the cast ended") { bridge.castCount.value.casting == 0 }
+        h.awaitUntil("the phone told") { h.count("loungeScreenDisconnected") > 0 }
+        assertTrue(h.speakerCount("Stop") > 0)
+    }
+
+    @Test
+    @DisplayName("a cast goes on while its group keeps another room")
+    fun aCastGoesOnWhileItsGroupKeepsAnotherRoom() = h.run<Unit> {
+        h.fakeRenderer.state.zoneGroupState = alone
+        val bridge = h.newBridge(sonosGroupPollMs = 100)
+        bridge.start()
+        h.awaitUntil("the speaker listed") { bridge.speakers.value.size == 1 }
+        castAndSettle(bridge)
+        val loads = h.speakerCount("SetAVTransportURI")
+        val loaded = h.fakeRenderer.state.currentUri
+        h.fakeRenderer.state.zoneGroupState =
+            state(SELF, member(OTHER, "Deck"), member(SELF, "Lamp"), member(THIRD, "Desk"))
+        h.awaitUntil("all three in the name") { bridge.speakers.value.singleOrNull()?.name?.contains("Desk") == true }
+
+        h.fakeRenderer.state.zoneGroupState = state(SELF, member(SELF, "Lamp"), member(THIRD, "Desk"))
+        h.awaitUntil("the name without the Deck") { bridge.speakers.value.singleOrNull()?.name?.contains("Deck") == false }
+
+        // a few more group reads: nothing is stopped, reloaded or ended later either
+        delay(500)
+        assertEquals(loaded, h.fakeRenderer.state.currentUri)
+        assertEquals(loads, h.speakerCount("SetAVTransportURI"))
+        assertEquals(1, bridge.castCount.value.casting)
+        assertEquals(0, h.count("loungeScreenDisconnected"))
+    }
+
+    @Test
+    @DisplayName("a split leaves another source on the speaker alone")
+    fun aSplitWithoutACastTouchesNothing() = h.run<Unit> {
+        h.fakeRenderer.state.zoneGroupState = state(SELF, member(OTHER, "Deck"), member(SELF, "Lamp"))
+        h.fakeRenderer.state.currentUri = "x-sonosapi-radio:station"
+        val bridge = h.newBridge(sonosGroupPollMs = 100)
+        bridge.start()
+        h.awaitUntil("the group name") { bridge.speakers.value.singleOrNull()?.grouped == true }
+
+        h.fakeRenderer.state.zoneGroupState = alone
+        h.awaitUntil("its own name back") { bridge.speakers.value.singleOrNull()?.grouped == false }
+
+        assertEquals("x-sonosapi-radio:station", h.fakeRenderer.state.currentUri)
+        assertEquals(0, h.speakerCount("Stop"))
+        assertEquals(0, h.speakerCount("SetAVTransportURI"))
     }
 
     @Test

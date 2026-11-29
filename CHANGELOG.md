@@ -5,6 +5,7 @@
 ### Added
 
 - **Grouped Sonos speakers show as one cast target.** When speakers are grouped in the Sonos app, the group is listed once, on its lead speaker, under a name like "Lamp + Deck", and the other speakers leave the cast menu until the group is split. A change shows within about 15 seconds. The volume and mute from the phone apply to the whole group. YouTube and YouTube Music may keep showing the old name. Tested with JVM tests, and on a phone with two speakers: the group listing, a split, group volume and unmuting. Muting from the phone was not checked, because the YouTube app tested says it does not support mute.
+- **Removing a speaker from a group you are casting to clears it.** The speaker that leaves is stopped and cleared, and the rest of the group plays on. If the lead speaker leaves, or no other room is left with it, the cast ends and every speaker that was playing it is stopped and cleared. This happens even when "Clear the renderer when a cast ends" is off, and music from another source is left alone. It can take about 15 seconds, and about half a minute when the speaker removed is the lead. Tested with JVM tests, and on a phone with up to three speakers: a speaker joining during a cast, removing another speaker from two and from three, removing the lead while playing and while paused (once in the Sonos app), and a radio station on the lead left alone. A lead that joins another group was not checked.
 
 ### Fixed
 
