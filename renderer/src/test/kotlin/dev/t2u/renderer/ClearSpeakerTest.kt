@@ -191,6 +191,47 @@ class ClearSpeakerTest {
         }
     }
 
+    /**
+     * The speaker left a group while it holds one of this app's streams; its clear is held at the first [heldAction] and a
+     * new cast starts before the answer comes back. Nothing the clear does after that may reach the new cast.
+     */
+    private fun aCastStartsDuringTheClearOfALeftSpeaker(heldAction: String) {
+        withFake { fake ->
+            RendererHarness(fake).use { h ->
+                h.renderer.init()
+                fake.state.currentUri = "http://127.0.0.1:8000/stream/00000000000000000000000000000001.m4a"
+                val hold = Hold(heldAction)
+                fake.beforeAction = hold::onCall
+                val clear = h.scope.async { h.renderer.clearAfterGroupCast() }
+                withTimeout(5000) { hold.entered.await() }
+
+                assertTrue(h.renderer.play(Video(DQW), 0.0), "a new cast starts")
+                val loaded = fake.state.currentUri
+                val mark = fake.calls.size
+                hold.release.complete(Unit)
+                withTimeout(5000) { clear.await() }
+
+                val sent = fake.calls.drop(mark).control()
+                assertTrue(sent.none { it == "Stop" || it == "SetAVTransportURI" }, "sent $sent")
+                assertEquals(loaded, fake.state.currentUri)
+                assertTrue(h.renderer.casting)
+                assertTrue(h.renderer.nowPlaying != null, "the new cast's track was forgotten")
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("a cast that starts while a left speaker's URI is read is not stopped or emptied")
+    fun aCastStartingDuringTheReadOfALeftSpeakerSurvives() {
+        aCastStartsDuringTheClearOfALeftSpeaker("GetMediaInfo")
+    }
+
+    @Test
+    @DisplayName("a cast that starts while a left speaker is being stopped is not emptied")
+    fun aCastStartingDuringTheStopOfALeftSpeakerSurvives() {
+        aCastStartsDuringTheClearOfALeftSpeaker("Stop")
+    }
+
     @Test
     @DisplayName("the clear runs after a sender Stop, which alone leaves the track loaded")
     fun clearRunsAfterSenderStop() {

@@ -1320,11 +1320,15 @@ class Renderer(
      */
     suspend fun clearAfterGroupCast() {
         if (destroyed || casting) return
-        stopAndEmpty()
+        stopAndEmpty(overtaken = { casting })
     }
 
-    /** The speaker side of a clear: only one of this app's streams is stopped and emptied, bounded, and it never throws. */
-    private suspend fun stopAndEmpty() {
+    /**
+     * The speaker side of a clear: only one of this app's streams is stopped and emptied, bounded, and it never throws.
+     * [overtaken] is asked after every wait: once it is true a newer cast owns the speaker, and nothing more is sent or
+     * forgotten.
+     */
+    private suspend fun stopAndEmpty(overtaken: () -> Boolean = { false }) {
         val run = ClearRun()
         try {
             // A load that is sending its URI must not go on to Play once the URI has landed: cancel it now, then wait for the call.
@@ -1335,12 +1339,12 @@ class Renderer(
             }
             val finished = withTimeoutOrNull(CLEAR_BUDGET_MS) {
                 awaitUriCalls(sending, run)
-                clearNow(run)
+                clearNow(run, overtaken)
             }
             if (finished == null) {
                 note("warn", "clear gave up: the speaker did not answer within ${CLEAR_BUDGET_MS / 1000} s")
                 // The track is gone from our side either way; the speaker may still hold it.
-                forgetTrack()
+                if (!overtaken()) forgetTrack()
             }
         } catch (e: CancellationException) {
             throw e
@@ -1348,7 +1352,7 @@ class Renderer(
             note("warn", "clear failed: ${speakerFailureText(e)}")
         }
         // The clear has returned (it never waits for this); a URI that was still on its way at the speaker is looked for afterwards.
-        if (run.slow && !destroyed) startSlowClearWatch()
+        if (run.slow && !destroyed && !overtaken()) startSlowClearWatch()
     }
 
     /** What one clear saw: whether a SetAVTransportURI of a cancelled load was still unanswered when it stopped waiting for it. */
@@ -1370,26 +1374,32 @@ class Renderer(
         }
     }
 
-    private suspend fun clearNow(run: ClearRun) {
+    private suspend fun clearNow(run: ClearRun, overtaken: () -> Boolean) {
         val uri = soap.safeCall(AV_TRANSPORT, "GetMediaInfo", "InstanceID" to 0)?.get("CurrentURI").orEmpty()
         if (uri.isEmpty() || !isOurStream(uri)) {
             note("info", "clear skipped: the speaker is on another source")
             return
         }
+        if (overtaken()) return skippedForNewCast()
         loadSeq.incrementAndGet() // cancels a pending load
         pending = null
         awaitUriCalls(uriInFlight.toList(), run) // a load that began its URI call after clearSpeaker took its snapshot
+        if (overtaken()) return skippedForNewCast()
         expectStop = true
         pollLoop.stop()
         soap.safeCall(AV_TRANSPORT, "Stop", "InstanceID" to 0)
+        if (overtaken()) return skippedForNewCast()
         val emptied = soap.ok(AV_TRANSPORT, "SetAVTransportURI", "InstanceID" to 0, "CurrentURI" to "", "CurrentURIMetaData" to "")
+        if (overtaken()) return skippedForNewCast()
         forgetTrack()
         if (!emptied) {
             note("warn", "the speaker refused an empty transport URI")
             return
         }
-        readBack()
+        readBack(overtaken)
     }
+
+    private fun skippedForNewCast() = note("info", "clear stopped: a new cast started on the speaker")
 
     /**
      * True only when one GetMediaInfo positively reads a URI that is not one of this app's own streams (an empty URI
@@ -1421,8 +1431,9 @@ class Renderer(
      * logged, not retried. A failed read never fails the clear. Stream URIs carry a token and are never logged, only whether
      * they were ours.
      */
-    private suspend fun readBack() {
+    private suspend fun readBack(overtaken: () -> Boolean) {
         val first = readCurrentUri()
+        if (overtaken()) return skippedForNewCast()
         when {
             first == null -> note("info", "Cleared the speaker: read-back unavailable (the empty URI was accepted)")
             first.isEmpty() -> note("info", "Cleared the speaker: confirmed empty")
