@@ -7,7 +7,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -234,20 +233,12 @@ class YtDlpUpdater(
             return outcome
         }
         if (isBusy() || !updating.compareAndSet(false, true)) return busyOutcome(trigger)
-        try {
-            val outcome = updateOnce(trigger)
+        return claimedAttempt(trigger) { outcome ->
             if (outcome.ok) {
-                withContext(NonCancellable) {
-                    dueMutex.withLock {
-                        val wall = wall()
-                        saveRecord((loadRecord() ?: YtDlpRecord()).copy(lastSuccessWallMs = wall, lastAttemptWallMs = wall))
-                        if (nextDueAt != null) nextDueAt = now() + intervalMs
-                    }
-                }
+                val wall = wall()
+                saveRecord((loadRecord() ?: YtDlpRecord()).copy(lastSuccessWallMs = wall, lastAttemptWallMs = wall))
+                if (nextDueAt != null) nextDueAt = now() + intervalMs
             }
-            return outcome
-        } finally {
-            updating.set(false)
         }
     }
 
@@ -286,11 +277,12 @@ class YtDlpUpdater(
             }
             beginAttempt(rec) ?: return busyOutcome(trigger)
         }
-        val outcome = finishAttempt(trigger, tried)
-        if (outcome.ok) {
-            withContext(NonCancellable) { dueMutex.withLock { if (nextDueAt != null) nextDueAt = now() + intervalMs } }
+        return claimedAttempt(trigger) { outcome ->
+            if (outcome.ok) {
+                saveRecord(tried.copy(lastSuccessWallMs = wall()))
+                if (nextDueAt != null) nextDueAt = now() + intervalMs
+            }
         }
-        return outcome
     }
 
     /** The installed yt-dlp version, read on the updater's own dispatcher; null when it cannot be read. */
@@ -432,18 +424,23 @@ class YtDlpUpdater(
         }
     }
 
-    /** Outside [dueMutex]: updates, saves the success time when it worked (a failure keeps the old success), frees the claim. */
-    private suspend fun finishAttempt(trigger: String, tried: YtDlpRecord): YtDlpUpdateOutcome {
-        try {
-            val outcome = updateOnce(trigger)
-            if (outcome.ok) {
-                withContext(NonCancellable) { dueMutex.withLock { saveRecord(tried.copy(lastSuccessWallMs = wall())) } }
+    /**
+     * Outside [dueMutex], with the claim taken: updates, runs [book] under the mutex (the record and the next deadline; a
+     * failure keeps the old success) and frees the claim. The attempt belongs to the updater: a caller that is cancelled (the
+     * alarm's time limit, a screen that is rebuilt, a stopped job) stops waiting, while the attempt goes on to its event and
+     * its bookkeeping, so the claim is held until the attempt has ended. It waits on [Dispatchers.IO], not on the updater's
+     * own dispatcher, which a hung install may hold past the time limit.
+     */
+    private suspend fun claimedAttempt(trigger: String, book: (YtDlpUpdateOutcome) -> Unit): YtDlpUpdateOutcome =
+        updateScope.async(Dispatchers.IO) {
+            try {
+                val outcome = updateOnce(trigger)
+                dueMutex.withLock { book(outcome) }
+                outcome
+            } finally {
+                updating.set(false)
             }
-            return outcome
-        } finally {
-            updating.set(false)
-        }
-    }
+        }.await()
 
     /**
      * Sets the first deadline [startDelayMs] away, then updates at every deadline forever; it only ends by cancellation.
@@ -525,14 +522,11 @@ class YtDlpUpdater(
             postponedAnnounced = false
             begun
         }
-        val outcome = finishAttempt(trigger, tried)
-        withContext(NonCancellable) {
-            dueMutex.withLock {
-                firstRun = false
-                nextDueAt = now() + (if (outcome.ok) intervalMs else minOf(retryMs, intervalMs))
-            }
+        return claimedAttempt(trigger) { outcome ->
+            if (outcome.ok) saveRecord(tried.copy(lastSuccessWallMs = wall()))
+            firstRun = false
+            nextDueAt = now() + (if (outcome.ok) intervalMs else minOf(retryMs, intervalMs))
         }
-        return outcome
     }
 
     private fun chosenChannel(): String = try {

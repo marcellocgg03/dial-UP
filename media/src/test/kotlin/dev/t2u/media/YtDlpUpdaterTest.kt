@@ -3,6 +3,11 @@ package dev.t2u.media
 // The background yt-dlp update schedule (PLAY-02, quick 261028-ago). GPL-3.0-only.
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.AfterEach
@@ -931,4 +936,58 @@ class YtDlpUpdaterTest {
         assertEquals(true, done["ok"], events.toString())
         assertEquals(1, g.updates.size)
     }
+
+    /** A caller that goes away (an alarm's time limit, a screen that is rebuilt) does not take the attempt with it. */
+    private fun assertAttemptOutlivesItsCaller(attempt: suspend (YtDlpUpdater) -> Unit) {
+        val g = FakeGateway()
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        g.onUpdate = {
+            started.countDown()
+            release.await(10, TimeUnit.SECONDS)
+        }
+        val events = CopyOnWriteArrayList<Map<String, Any?>>()
+        val saved = CopyOnWriteArrayList<YtDlpRecord>()
+        val store = object : YtDlpRecordStore {
+            override fun load(): YtDlpRecord = saved.lastOrNull() ?: YtDlpRecord()
+
+            override fun save(record: YtDlpRecord) {
+                saved += record
+            }
+        }
+        // two threads: the held install must not block the thread the attempt is finished on
+        val pool = Executors.newFixedThreadPool(2)
+        try {
+            val u = YtDlpUpdater(
+                g,
+                { "stable" },
+                { events += it },
+                dispatcher = pool.asCoroutineDispatcher(),
+                record = store,
+                wallMs = { 1_000_000_000L },
+            )
+            runBlocking {
+                val caller = launch(Dispatchers.Default) { attempt(u) }
+                assertTrue(started.await(5, TimeUnit.SECONDS), "the install did not start")
+                caller.cancelAndJoin()
+                assertEquals("BUSY", u.updateNow().status, "the claim is held while the install runs")
+                events.clear()
+                release.countDown()
+                withTimeout(5_000) { while (events.none { it["status"] == "DONE" }) delay(10) }
+                withTimeout(5_000) { while (saved.none { it.lastSuccessWallMs != null }) delay(10) }
+            }
+            assertEquals(1, events.count { it["status"] == "DONE" }, "one event for the attempt")
+            assertEquals(1_000_000_000L, saved.last().lastSuccessWallMs)
+            assertEquals(1, g.updates.size)
+        } finally {
+            release.countDown()
+            pool.shutdownNow()
+        }
+    }
+
+    @Test
+    fun anUpdateNowOutlivesACancelledCaller() = assertAttemptOutlivesItsCaller { it.updateNow() }
+
+    @Test
+    fun aDueUpdateOutlivesACancelledCaller() = assertAttemptOutlivesItsCaller { it.updateIfDue("job") }
 }
