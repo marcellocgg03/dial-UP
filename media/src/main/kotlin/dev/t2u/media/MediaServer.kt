@@ -704,6 +704,7 @@ class MediaServer(
             call.respond(HttpStatusCode.NotImplemented)
             return
         }
+        val onRecovering = (src as? StreamSource.VideoPipe)?.entry?.onRecovering
         // HTTP/1.0 clients cannot parse chunked framing and Ktor CIO answers them chunked:
         // give them a complete, length-delimited body instead.
         val dir = bufferDir
@@ -712,7 +713,7 @@ class MediaServer(
             // so a slow client reading the finished file does not hold one.
             val permit = takeSlot(token, out) ?: return respondBusy(call, out)
             try {
-                serveBuffered(call, entry, attempts, l, tail, dir, out, permit)
+                serveBuffered(call, entry, attempts, l, tail, dir, out, permit, onRecovering)
             } finally {
                 permit.release()
             }
@@ -722,7 +723,6 @@ class MediaServer(
         if (cache != null && serveFromRangeCache(call, entry, cache, token, attempts, l, tail, out)) return
         val permit = takeSlot(token, out) ?: return respondBusy(call, out)
         try {
-            val onRecovering = ((src as? StreamSource.VideoPipe)?.entry)?.onRecovering
             serveLive(call, entry, cache, token, attempts, l, tail, out, onRecovering)
         } finally {
             permit.release()
@@ -810,18 +810,35 @@ class MediaServer(
     ) {
         val pipeTee = PipeTee(l, pipeStallTimeoutMs, minOf(5_000L, pipeStallTimeoutMs / 4).coerceAtLeast(10L))
         val failures = mutableListOf<String>()
-        // Tells the renderer that the wait for the first byte is the ladder's recovery, not a speaker that cannot play.
-        var recovering = false
-        fun setRecovering(on: Boolean) {
-            if (recovering == on) return
-            recovering = on
-            runCatching { onRecovering?.invoke(on) }
-        }
+        val setRecovering = recoveringSignal(onRecovering)
         try {
-            runLadder(call, entry, cache, token, attempts, tail, out, pipeTee, failures, ::setRecovering)
+            runLadder(call, entry, cache, token, attempts, tail, out, pipeTee, failures, setRecovering)
         } finally {
             setRecovering(false)
         }
+    }
+
+    /**
+     * Tells the renderer that the wait for the first byte is the server's work (a recovering ladder, or a buffered run),
+     * not a speaker that cannot play. Only changes are reported; the caller ends with false.
+     */
+    private fun recoveringSignal(onRecovering: ((Boolean) -> Unit)?): (Boolean) -> Unit {
+        var recovering = false
+        return { on ->
+            if (recovering != on) {
+                recovering = on
+                runCatching { onRecovering?.invoke(on) }
+            }
+        }
+    }
+
+    /** Every attempt of a ladder failed: 502 with each failure, and whether YouTube refused all of them. */
+    private suspend fun respondLadderFailed(call: ApplicationCall, out: Outcome, failures: List<String>) {
+        out.status = 502
+        out.note = failures.joinToString(" | ").ifEmpty { "ffmpeg produced no output" }
+        // Every way of reading the stream was refused by YouTube: another output format would read the same refused source.
+        out.upstreamRefused = failures.isNotEmpty() && failures.all(::isUpstreamRefusal)
+        call.respond(HttpStatusCode.BadGateway)
     }
 
     private suspend fun runLadder(
@@ -861,11 +878,7 @@ class MediaServer(
                 attempt.release()
             }
         }
-        out.status = 502
-        out.note = failures.joinToString(" | ").ifEmpty { "ffmpeg produced no output" }
-        // Every way of reading the stream was refused by YouTube: another output format would read the same refused source.
-        out.upstreamRefused = failures.isNotEmpty() && failures.all(::isUpstreamRefusal)
-        call.respond(HttpStatusCode.BadGateway)
+        respondLadderFailed(call, out, failures)
     }
 
     /**
@@ -973,13 +986,17 @@ class MediaServer(
         dir: File,
         out: Outcome,
         permit: Permit,
+        onRecovering: ((Boolean) -> Unit)?,
     ) {
         val tmp = withContext(Dispatchers.IO) {
             dir.mkdirs()
             File.createTempFile("pipe-", "." + extensionOf(entry.format), dir)
         }
         val failures = mutableListOf<String>()
+        val setRecovering = recoveringSignal(onRecovering)
         try {
+            // Nothing reaches the speaker before ffmpeg has finished, also when the first attempt works.
+            setRecovering(true)
             for (attempt in attempts) {
                 var proc: Process? = null
                 try {
@@ -1020,14 +1037,14 @@ class MediaServer(
                     attempt.release()
                 }
                 permit.release()
+                setRecovering(false)
                 serveFile(call, entry, tmp, false, out, "buffered")
                 return
             }
-            out.status = 502
             out.pipeMode = "buffered"
-            out.note = failures.joinToString(" | ").ifEmpty { "ffmpeg produced no output" }
-            call.respond(HttpStatusCode.BadGateway)
+            respondLadderFailed(call, out, failures)
         } finally {
+            setRecovering(false)
             withContext(NonCancellable + Dispatchers.IO) { tmp.delete() }
         }
     }
