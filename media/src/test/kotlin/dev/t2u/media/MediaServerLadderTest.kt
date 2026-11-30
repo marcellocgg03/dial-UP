@@ -1017,6 +1017,69 @@ class MediaServerLadderTest {
         assertEquals(emptyList(), bufferFiles())
     }
 
+    private fun getHttp10(ms: MediaServer, path: String) = RawHttp.request(ms.resolvedPort(), "GET", path, version = "HTTP/1.0")
+
+    @Test
+    @DisplayName("an HTTP/1.0 request is recovering for the whole buffered run, also when the first attempt works")
+    fun aBufferedRequestReportsRecoveringForTheWholeRun() {
+        val events = CopyOnWriteArrayList<Boolean>()
+        val ms = serve(TestResolver(okUrls()))
+        val path = ms.registerVideo(VideoEntry("aaaaaaaaaa7", "mp3", onRecovering = { events += it }))
+        assertEquals(200, getHttp10(ms, path).status, "reported: $seen")
+        assertEquals(listOf(true, false), events.toList())
+    }
+
+    @Test
+    @DisplayName("an HTTP/1.0 request stops reporting recovering when the file is ready, not when it has been sent")
+    fun aBufferedRequestStopsRecoveringBeforeTheFileIsSent() {
+        // 64 MB: more than the socket buffers hold, so the send is still blocked while the client has read only the head
+        val bigFile = PipeLauncher { args ->
+            File(args.last()).outputStream().use { o -> repeat(64) { o.write(ByteArray(1 shl 20)) } }
+            ProcessBuilder("true").start()
+        }
+        val events = CopyOnWriteArrayList<Boolean>()
+        val ms = serve(TestResolver(okUrls()), using = bigFile)
+        val path = ms.registerVideo(VideoEntry("aaaaaaaaaa8", "mp3", onRecovering = { events += it }))
+        Socket("127.0.0.1", ms.resolvedPort()).use { s ->
+            s.soTimeout = 30_000
+            s.getOutputStream().write(RawHttp.requestBytes("GET", path, "HTTP/1.0", emptyMap()))
+            s.getOutputStream().flush()
+            assertEquals(200, RawHttp.readHead(s.getInputStream()).first, "reported: $seen")
+            assertEquals(listOf(true, false), events.toList())
+            assertTrue(seen.none { it.uri == path }, "the response had already ended: $seen")
+        }
+    }
+
+    @Test
+    @DisplayName("an HTTP/1.0 ladder where every attempt got a 403 reports refused before the failure, and stops recovering")
+    fun aBufferedLadderRefusedEverywhereReportsUpstreamRefused() {
+        val order = CopyOnWriteArrayList<String>()
+        val ms = serve(TestResolver(forbiddenUrls()))
+        val path = ms.registerVideo(
+            VideoEntry(
+                "aaaaaaaaaa9", "mp3",
+                onUpstreamRefused = { order += "refused" }, onFailure = { order += "failure" },
+                onRecovering = { order += "recovering $it" },
+            ),
+        )
+        assertEquals(502, getHttp10(ms, path).status)
+        awaitReport { it.uri == path }
+        assertEquals(listOf("recovering true", "recovering false", "refused", "failure"), order.toList())
+    }
+
+    @Test
+    @DisplayName("an HTTP/1.0 ladder that failed for another reason than a 403 is an ordinary failure")
+    fun aBufferedLadderThatFailedForAnotherReasonIsNotRefused() {
+        val order = CopyOnWriteArrayList<String>()
+        val ms = serve(TestResolver({ "http://127.0.0.1:1/unreachable.m4a" }))
+        val path = ms.registerVideo(
+            VideoEntry("bbbbbbbbbb1", "mp3", onUpstreamRefused = { order += "refused" }, onFailure = { order += "failure" }),
+        )
+        assertEquals(502, getHttp10(ms, path).status)
+        awaitReport { it.uri == path }
+        assertEquals(listOf("failure"), order.toList())
+    }
+
     private fun awaitReport(predicate: (MediaRequest) -> Boolean): MediaRequest {
         val deadline = System.currentTimeMillis() + 5000
         while (System.currentTimeMillis() < deadline) {
