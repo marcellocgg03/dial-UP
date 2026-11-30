@@ -143,7 +143,8 @@ class DirectReadAheadTest {
             val starts = deviceLogStarts(100)
             for (s in starts) scan(ms, path, data, s)
 
-            assertEquals(100, seen.count { it.range != null })
+            val log = awaitSeen { s -> s.count { it.range != null } >= 100 }
+            assertEquals(100, log.count { it.range != null })
             assertTrue(up.calls.size <= 12, "100 speaker requests caused ${up.calls.size} upstream calls (device log: one each)")
         }
     }
