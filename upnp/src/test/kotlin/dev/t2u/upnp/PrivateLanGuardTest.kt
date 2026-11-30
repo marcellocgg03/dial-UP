@@ -18,6 +18,12 @@ import okhttp3.Request
 import org.junit.jupiter.api.Test
 import java.io.IOException
 import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.Proxy
+import java.net.ProxySelector
+import java.net.ServerSocket
+import java.net.SocketAddress
+import java.net.URI
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -134,6 +140,60 @@ class PrivateLanGuardTest {
             }
             assertFalse(client.followRedirects)
             assertFalse(client.followSslRedirects)
+        } finally {
+            server.stop(100, 500)
+        }
+    }
+
+    /** A system proxy that nothing answers on, as a manual Wi-Fi proxy that cannot reach the LAN. */
+    private fun withSystemProxy(block: (Proxy) -> Unit) {
+        val deadPort = ServerSocket(0).use { it.localPort }
+        val proxy = Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", deadPort))
+        val before = ProxySelector.getDefault()
+        ProxySelector.setDefault(
+            object : ProxySelector() {
+                override fun select(uri: URI): List<Proxy> = listOf(proxy)
+                override fun connectFailed(uri: URI, sa: SocketAddress, e: IOException) = Unit
+            },
+        )
+        try {
+            block(proxy)
+        } finally {
+            ProxySelector.setDefault(before)
+        }
+    }
+
+    @Test
+    fun `a private LAN address is never sent through the system proxy`() = withSystemProxy { proxy ->
+        // built while the proxy is set, and derived as the speaker and lounge clients are
+        val client = lanHttpClient().newBuilder().build()
+        for (url in listOf(
+            "http://192.168.1.50:1400/xml/device_description.xml", "http://10.0.0.7/", "http://172.16.3.4/",
+            "http://169.254.1.1/", "http://127.0.0.1:1400/", "http://[fe80::1]/", "http://[fd12:3456::1]/", "https://192.168.1.50/",
+        )) {
+            assertEquals(listOf(Proxy.NO_PROXY), client.proxySelector.select(url.toHttpUrl().toUri()), url)
+        }
+        for (url in listOf("https://www.youtube.com/", "https://api.github.com/", "https://8.8.8.8/", "http://example.com/")) {
+            assertEquals(listOf(proxy), client.proxySelector.select(url.toHttpUrl().toUri()), url)
+        }
+    }
+
+    @Test
+    fun `a request to a private address connects directly while a system proxy is set`() {
+        val server = embeddedServer(
+            CIO,
+            serverConfig { module { routing { get("/ok") { call.respondText("fine") } } } },
+        ) {
+            connectors.add(EngineConnectorBuilder().apply { host = "127.0.0.1"; port = 0 })
+        }
+        server.start(wait = false)
+        try {
+            val port = runBlocking { server.engine.resolvedConnectors().first().port }
+            withSystemProxy {
+                lanHttpClient().newCall(Request.Builder().url("http://127.0.0.1:$port/ok").build()).execute().use { r ->
+                    assertEquals("fine", r.body.string())
+                }
+            }
         } finally {
             server.stop(100, 500)
         }

@@ -13,6 +13,10 @@ import java.io.IOException
 import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
+import java.net.Proxy
+import java.net.ProxySelector
+import java.net.SocketAddress
+import java.net.URI
 import java.util.concurrent.TimeUnit
 
 /**
@@ -68,26 +72,45 @@ class PrivateLanGuard : Interceptor {
         }
     }
 
-    /** Parses an IPv4 dotted quad or IPv6 literal without ever consulting DNS; null for anything else. */
-    private fun parseIpLiteral(host: String): InetAddress? {
-        if (host.contains(':')) {
-            // A name cannot contain ':', so getByName treats this as a literal and does no lookup.
-            return try {
-                InetAddress.getByName(host)
-            } catch (_: Exception) {
-                null
-            }
+}
+
+/** Parses an IPv4 dotted quad or IPv6 literal without ever consulting DNS; null for anything else. */
+private fun parseIpLiteral(host: String): InetAddress? {
+    if (host.contains(':')) {
+        // A name cannot contain ':', so getByName treats this as a literal and does no lookup.
+        return try {
+            InetAddress.getByName(host)
+        } catch (_: Exception) {
+            null
         }
-        return parseIpv4Literal(host)
+    }
+    return parseIpv4Literal(host)
+}
+
+/**
+ * A private LAN address is always connected to directly: a system proxy (a manual proxy on the phone's Wi-Fi) would get
+ * the speaker traffic, stream URLs included, and may not reach the LAN at all. Every other host follows the system's
+ * proxy selection, read on each call because Android changes it with the network.
+ */
+private class LanDirectProxySelector : ProxySelector() {
+    override fun select(uri: URI): List<Proxy> {
+        val address = uri.host?.removeSurrounding("[", "]")?.let(::parseIpLiteral)
+        if (address != null && isPrivateLanAddress(address)) return listOf(Proxy.NO_PROXY)
+        return getDefault()?.select(uri) ?: listOf(Proxy.NO_PROXY)
+    }
+
+    override fun connectFailed(uri: URI, sa: SocketAddress, ioe: IOException) {
+        getDefault()?.connectFailed(uri, sa, ioe)
     }
 }
 
 /**
  * The only way the app builds an HTTP client: every other OkHttpClient is derived from this
- * one with newBuilder(), so the guard and the no-redirect rule are inherited.
+ * one with newBuilder(), so the guard, the no-redirect rule and the direct LAN connections are inherited.
  */
 fun lanHttpClient(): OkHttpClient = OkHttpClient.Builder()
     .addInterceptor(PrivateLanGuard())
+    .proxySelector(LanDirectProxySelector())
     .followRedirects(false)
     .followSslRedirects(false)
     .connectTimeout(5, TimeUnit.SECONDS)
