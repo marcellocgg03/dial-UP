@@ -73,7 +73,6 @@ internal class NetworkRebinder(private val host: NetworkRebinderHost, private va
             if (!started.get() || stopped.get()) return
             networkDown = true
             emit("bridge", "event" to "network-lost")
-            for (receiver in host.receivers) receiver.onNetworkLost()
             // polls pause on every renderer: what a broken stream does on the speaker is not mirrored to the phone
             for (r in registry?.renderers().orEmpty()) step("renderer", "network-lost") { r.onNetworkLost() }
         }
@@ -142,7 +141,6 @@ internal class NetworkRebinder(private val host: NetworkRebinderHost, private va
             }
             // the renderers learn the new address (they re-set the loaded track in their own scopes, one slow speaker holds up no other)
             for (r in registry?.renderers().orEmpty()) step("renderer", "rebind") { r.onNetworkChanged(newIp) }
-            for (receiver in host.receivers) receiver.onNetworkReturned()
             networkDown = false
             step("search", "rebind") { multicastSearch("rebind") }
             emit("bridge", "event" to "rebound", "oldIp" to oldIp, "newIp" to newIp, "oldPrefix" to oldPrefix, "newPrefix" to newNet.prefixLength, "receivers" to moved)

@@ -42,7 +42,6 @@ private val SAFE_PID = Regex("^[A-Za-z0-9-]{1,64}$")
  * `codeChars` show the shape.
  */
 private val LAUNCH_PAIRING_CODE = Regex("^[A-Za-z0-9_-]{6,40}$")
-internal const val NETWORK_SENDER_RECOVERY_MS = 30_000L
 private const val VOLUME_SEND_KEY = "onVolumeChanged"
 
 /** The `disconnectBehavior` of a sender whose user disconnected to play on the phone; it comes without a `ui` flag. */
@@ -59,7 +58,6 @@ class YouTubeApp(
     endpoints: LoungeEndpoints,
     private val sink: EventSink,
     private val scope: CoroutineScope,
-    private val monotonicMs: () -> Long = { System.nanoTime() / 1_000_000L },
 ) {
     @Volatile
     var state: AppState = AppState.STOPPED
@@ -113,10 +111,6 @@ class YouTubeApp(
 
     private val connected = CopyOnWriteArrayList<Sender>()
     private val implicitlyDisconnected = CopyOnWriteArrayList<Sender>()
-    private val networkRecoveryLock = Any()
-    private var networkDown = false
-    private var networkRecoveryUntil = 0L
-    private var networkSenders = emptySet<String>()
 
     @Volatile
     private var autoplayOnConnect: AutoplayMode = AutoplayMode.ENABLED
@@ -149,33 +143,6 @@ class YouTubeApp(
 
     fun enableAutoplayOnConnect(value: Boolean) {
         autoplayOnConnect = if (value) AutoplayMode.ENABLED else AutoplayMode.DISABLED
-    }
-
-    /** Remember existing senders before lounge reports their network-related disappearance. */
-    fun onNetworkLost() {
-        synchronized(networkRecoveryLock) {
-            if (!networkDown) {
-                networkDown = true
-                networkSenders = connected.map { it.id }.toSet()
-            }
-        }
-    }
-
-    fun onNetworkReturned() {
-        synchronized(networkRecoveryLock) {
-            if (networkDown) {
-                networkDown = false
-                networkRecoveryUntil = monotonicMs() + NETWORK_SENDER_RECOVERY_MS
-            }
-        }
-    }
-
-    private fun networkInterrupted(sender: Sender): Boolean = synchronized(networkRecoveryLock) {
-        sender.id in networkSenders && (networkDown || monotonicMs() < networkRecoveryUntil)
-    }
-
-    private fun forgetNetworkSender(id: String) {
-        synchronized(networkRecoveryLock) { networkSenders = networkSenders - id }
     }
 
     /**
@@ -313,11 +280,6 @@ class YouTubeApp(
         state = AppState.STOPPING
         val senders = connected.toList()
         connected.clear()
-        synchronized(networkRecoveryLock) {
-            networkDown = false
-            networkSenders = emptySet()
-            networkRecoveryUntil = 0L
-        }
         implicitlyDisconnected.clear()
         player.removeStateListener(stateListener)
         player.removeFailureListener(failureListener)
@@ -401,7 +363,6 @@ class YouTubeApp(
                 val dropped = connected.toList()
                 connected.clear()
                 implicitlyDisconnected.clear()
-                synchronized(networkRecoveryLock) { networkSenders = emptySet() }
                 activeSession = target
                 post(active, listOf(OutgoingMessage.loungeScreenDisconnected()))
                 // yt-cast-receiver clears the list before it walks it, so it never reports these; here they are reported
@@ -819,7 +780,6 @@ class YouTubeApp(
             note("senderConnected", "client" to session.client.displayName, "app" to sender.app, "name" to sender.name)
             implicitlyDisconnected.removeAll { it.id == sender.id }
             connected.add(sender)
-            forgetNetworkSender(sender.id)
             setAutoplayModeBySenderCapabilities(aid)
             enforceMutePolicy(aid)
             val nav = player.getNavInfo()
@@ -847,12 +807,11 @@ class YouTubeApp(
 
         if (connected.isEmpty()) {
             session.cancelDeferredSend(VOLUME_SEND_KEY)
-            val preserveNetworkPlayback = implicit && networkInterrupted(sender)
-            val reset = !preserveNetworkPlayback && when (resetPolicy) {
+            val reset = when (resetPolicy) {
                 ResetPlayerOnDisconnectPolicy.ALL_DISCONNECTED -> true
                 ResetPlayerOnDisconnectPolicy.ALL_EXPLICITLY_DISCONNECTED -> implicitlyDisconnected.isEmpty()
             }
-            note("noSendersLeft", "policy" to resetPolicy.wire, "resetPlayer" to reset, "networkRecovery" to preserveNetworkPlayback)
+            note("noSendersLeft", "policy" to resetPolicy.wire, "resetPlayer" to reset)
             if (reset) {
                 // reset() also clears the speaker (Player.doClear), even when playback had already stopped.
                 player.reset()
@@ -860,7 +819,6 @@ class YouTubeApp(
         } else if (player.autoplayMode == AutoplayMode.UNSUPPORTED) {
             setAutoplayModeBySenderCapabilities(aid)
         }
-        forgetNetworkSender(sender.id)
         if (connected.isNotEmpty()) enforceMutePolicy(aid)
         safely { onSenderDisconnect(sender, implicit) }
         return emptyList()
