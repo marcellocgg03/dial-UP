@@ -6,6 +6,7 @@
 
 - **The disconnect button in the YouTube player stops the speaker.** The app took this disconnect for a phone that had vanished, so the speaker played on, also when the button was pressed while a track was loading. A phone app that is closed or killed still leaves the speaker playing. While a track is loading the disconnect is acted on only once the load ends. Tested with JVM tests, and on a phone with YouTube and one speaker: the button during playback and during a load, and the app swiped away; YouTube Music was not tried.
 - **A proxy set on the phone's Wi-Fi no longer gets the speaker traffic.** With a manual HTTP proxy, requests to the speakers went to the proxy, stream addresses included, and a proxy that could not reach the local network left the cast menu empty. Private network addresses are now connected to directly; internet requests still use the proxy. Tested with JVM tests that fail without the change; not tried on a phone with a proxy.
+- **A yt-dlp update is no longer forgotten when whatever started it goes away.** An update cut off by the 45 second background wake-up, a screen rotation or a stopped system job left no log line and no record of success, so it was run again later. It now finishes on its own, within the same 5 minute limit. Tested with JVM tests that fail without the change; not tried on a phone.
 
 ## 1.3.0
 
