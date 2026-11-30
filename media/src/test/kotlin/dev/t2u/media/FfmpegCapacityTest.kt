@@ -181,8 +181,9 @@ class FfmpegCapacityTest {
         }
         val server = newServer(launcher = silent)
         repeat(40) { n -> assertEquals(502, get(server, token(server, n)).second) }
-        assertEquals(0, server.ffmpegInUse())
-        assertEquals(0, server.ffmpegTokensTracked(), "the map does not grow with the tokens that came and went")
+        // the server hands a slot back after it has sent the 502, so the last ones may still be held here
+        waitUntil("slots come back after the failed streams") { server.ffmpegInUse() == 0 }
+        waitUntil("the map does not grow with the tokens that came and went") { server.ffmpegTokensTracked() == 0 }
         assertEquals(0L, server.ffmpegRejectedCount())
     }
 
