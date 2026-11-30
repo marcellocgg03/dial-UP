@@ -119,8 +119,8 @@ class BridgeGaplessTest {
         }, "rebind alone does not advance the queue")
 
         h.rpc("cl", "loungeStatus", h.loungeStatus(emptyList(), "dev-1", ui = null))
-        h.awaitUntil("the interrupted sender disconnects without resetting playback") {
-            h.events.any { it.first == "lounge-app" && it.second["type"] == "noSendersLeft" && it.second["networkRecovery"] == true }
+        h.awaitUntil("the sender disconnects without resetting playback") {
+            h.events.any { it.first == "lounge-app" && it.second["type"] == "noSendersLeft" && it.second["resetPlayer"] == false }
         }
         val nowPlayingReplies = h.count("nowPlaying")
         h.rpc("cl", "getNowPlaying")

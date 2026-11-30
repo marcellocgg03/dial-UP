@@ -146,10 +146,6 @@ class YouTubeCastReceiver(
     /** Diagnostic (see [YouTubeApp.refreshSessionNow]). */
     suspend fun refreshLounge(theme: String): Boolean = app.refreshSessionNow(theme)
 
-    fun onNetworkLost() = app.onNetworkLost()
-
-    fun onNetworkReturned() = app.onNetworkReturned()
-
     override fun enableAutoplayOnConnect(value: Boolean) {
         app.enableAutoplayOnConnect(value)
     }
