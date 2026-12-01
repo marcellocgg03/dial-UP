@@ -45,6 +45,9 @@ private val LAUNCH_PAIRING_CODE = Regex("^[A-Za-z0-9_-]{6,40}$")
 internal const val NETWORK_SENDER_RECOVERY_MS = 30_000L
 private const val VOLUME_SEND_KEY = "onVolumeChanged"
 
+/** The `disconnectBehavior` of a sender whose user disconnected to play on the phone; it comes without a `ui` flag. */
+private const val DISCONNECTED_TO_PLAY_ON_PHONE = "MDX_SESSION_DISCONNECT_BEHAVIOR_DISCONNECTED_BY_USER_PLAY_ON_PHONE"
+
 /**
  * One cast target's lounge app. [player] is what the sender controls; [scope] runs the sessions and the fire-and-forget
  * sends. Incoming messages are handled one batch at a time; replies to the sender never block the player.
@@ -746,7 +749,8 @@ class YouTubeApp(
                 handled = true
             }
             if (disconnecting != null) {
-                out.addAll(handleSenderDisconnected(disconnecting, session, details.text("ui") != "true", aid))
+                val onPurpose = details.text("ui") == "true" || details.text("disconnectBehavior") == DISCONNECTED_TO_PLAY_ON_PHONE
+                out.addAll(handleSenderDisconnected(disconnecting, session, !onPurpose, aid))
                 handled = true
             }
         }

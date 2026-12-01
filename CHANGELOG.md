@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **The disconnect button in the YouTube player stops the speaker.** The app took this disconnect for a phone that had vanished, so the speaker played on, also when the button was pressed while a track was loading. A phone app that is closed or killed still leaves the speaker playing. While a track is loading the disconnect is acted on only once the load ends. Tested with JVM tests, and on a phone with YouTube and one speaker: the button during playback and during a load, and the app swiped away; YouTube Music was not tried.
+
 ## 1.3.0
 
 ### Added

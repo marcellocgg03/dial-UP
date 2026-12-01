@@ -113,12 +113,13 @@ class YouTubeAppTest {
         put("id", id)
     }
 
-    private fun loungeStatus(devices: List<JsonObject>, deviceId: String, ui: String? = "true") = buildJsonObject {
+    private fun loungeStatus(devices: List<JsonObject>, deviceId: String, ui: String? = "true", behavior: String? = null) = buildJsonObject {
         put("devices", JsonArray(devices).toString())
         put(
             "connectionEventDetails",
             buildJsonObject {
                 if (ui != null) put("ui", ui)
+                if (behavior != null) put("disconnectBehavior", behavior)
                 put("deviceId", deviceId)
             }.toString(),
         )
@@ -383,6 +384,30 @@ class YouTubeAppTest {
         connect()
         rpc("cl", "loungeStatus", loungeStatus(emptyList(), "dev-1", ui = "true"))
         awaitUntil(what = "explicit disconnect resets player") { player.status == PlayerStatus.IDLE }
+    }
+
+    @Test
+    fun aSenderThatLeavesToPlayOnThePhoneResetsThePlayerWithoutAUiFlag() = run {
+        startedApp()
+        connect()
+        castAndPlay("VID00000001")
+        val behavior = "MDX_SESSION_DISCONNECT_BEHAVIOR_DISCONNECTED_BY_USER_PLAY_ON_PHONE"
+        rpc("cl", "loungeStatus", loungeStatus(emptyList(), "dev-1", ui = null, behavior = behavior))
+        awaitUntil(what = "player reset") { player.status == PlayerStatus.IDLE && disconnects.isNotEmpty() }
+        assertEquals(listOf("dev-1" to false), disconnects.toList())
+    }
+
+    @Test
+    fun anyOtherDisconnectBehaviorWithoutAUiFlagKeepsThePlayerPlaying() = run {
+        startedApp()
+        connect()
+        castAndPlay("VID00000001")
+        val behavior = "MDX_SESSION_DISCONNECT_BEHAVIOR_UNKNOWN"
+        rpc("cl", "loungeStatus", loungeStatus(emptyList(), "dev-1", ui = null, behavior = behavior))
+        awaitUntil(what = "implicit disconnect") { disconnects.isNotEmpty() }
+        barrier("cl")
+        assertEquals(listOf("dev-1" to true), disconnects.toList())
+        assertEquals(PlayerStatus.PLAYING, player.status)
     }
 
     @Test
