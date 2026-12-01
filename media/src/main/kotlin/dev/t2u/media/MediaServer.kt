@@ -89,8 +89,6 @@ class MediaServer(
     private val maxFfmpegPerToken: Int = MAX_FFMPEG_PER_TOKEN,
     /** How long a live pipe may wait on ffmpeg for bytes, after the first, before it is killed and the answer ends. */
     private val pipeStallTimeoutMs: Long = STALL_TIMEOUT_MS,
-    /** When true a video pipe's first attempt reads through this server instead of YouTube's URL. For tests that pin the old arguments. */
-    private val feedFirst: Boolean = true,
     private val feedRefreshMarginMs: Long = FeedRelay.REFRESH_MARGIN_MS,
     private val feedCutMarginMs: Long = FeedRelay.CUT_MARGIN_MS,
 ) : MediaRegistrar {
@@ -619,8 +617,6 @@ class MediaServer(
         byteRanges.respond(call, entry, file, head, out)
     }
 
-    // ------------------------------------------------------------------------------------ direct
-
     // ------------------------------------------------------------------------------------ pipe
 
     /** Output side of the ffmpeg command per format (mediaServer.js lines 123-124); null for non-pipe formats. */
@@ -631,10 +627,11 @@ class MediaServer(
     }
 
     /**
-     * The ladder of mediaServer.js `#pipe`: a [StreamSource.PipeSource] has one attempt, a
-     * [StreamSource.VideoPipe] reads YouTube's URL and, when that fails, drops the cached resolve and reads a
-     * fresh extraction, and, when a [FileBuilder] is configured, finally lets yt-dlp download the track and feeds
-     * ffmpeg the local file. A source that is already downloaded (or downloading) goes first, so YouTube is not asked.
+     * The ladder of mediaServer.js `#pipe`: a [StreamSource.PipeSource] has one attempt. A [StreamSource.VideoPipe]
+     * first reads through this server's feed relay when one exists, then YouTube's URL and, when that fails, drops
+     * the cached resolve and reads a fresh extraction, and, when a [FileBuilder] is configured, finally lets yt-dlp
+     * download the track and feeds ffmpeg the local file. A source that is already downloaded (or downloading)
+     * goes first, so YouTube is not asked.
      */
     private fun attemptsFor(src: StreamSource): List<PipeAttempt>? = when (src) {
         is StreamSource.PipeSource -> listOf(PipeAttempt("stream", input = { src.inputArgs }))
@@ -642,7 +639,7 @@ class MediaServer(
             val id = src.entry.videoId
             val startAt = src.entry.startAt
             val attempts = mutableListOf<PipeAttempt>()
-            if (feedFirst && feedRelay != null) {
+            if (feedRelay != null) {
                 // the tokens this request's input() made; the ladder, the cold fill and the buffered path each call release()
                 val made = CopyOnWriteArrayList<String>()
                 attempts += PipeAttempt(
