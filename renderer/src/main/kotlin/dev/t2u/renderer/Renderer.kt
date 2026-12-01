@@ -184,8 +184,6 @@ class Renderer(
 
     @Volatile private var current: Current? = null
 
-    @Volatile private var transport: String? = null
-
     @Volatile private var position: PollPosition? = null
 
     /** The native Seek whose settling is still being waited for; null when there is none. */
@@ -1232,7 +1230,6 @@ class Renderer(
         loadSeq.incrementAndGet() // cancel any pending load
         position = null
         pending = null
-        transport = "STOPPED"
         releaseStream(current)
         current = null
         pollLoop.stop()
@@ -1519,7 +1516,6 @@ class Renderer(
         nowPlaying = null
         position = null
         pending = null
-        transport = "STOPPED"
         loadedThisSession = false
     }
 
@@ -1757,8 +1753,6 @@ class Renderer(
         onError = { e -> note("debug", "Poll failed: ${speakerFailureText(e)}") },
     )
 
-    @Volatile private var polls = 0
-
     /** A lost connection pauses polling until the address is restored; playback state remains available for re-sync. */
     override suspend fun onNetworkLost() {
         if (destroyed) return
@@ -1957,12 +1951,10 @@ class Renderer(
 
     private suspend fun poll() {
         if (expectStop) return
-        polls++
         val epoch = commandEpoch.get()
         val seekSeqAtStart = seekSeq.get()
         val state = soap.transportState()
         if (state == null || destroyed) return
-        transport = state
         val read = readPollPosition(state)
         if (destroyed) return
         // A Pause or Play of ours finished while this poll was reading: what it read is from before that command.
