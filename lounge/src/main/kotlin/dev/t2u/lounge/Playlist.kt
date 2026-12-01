@@ -53,7 +53,7 @@ data class PlaylistState(
 class Playlist {
     var events: EventSink = NoEvents
 
-    /** Starts as the no-op handler; the app sets the InnerTube one. */
+    /** Starts as the no-op handler; the renderer sets the InnerTube one through the bridge's factory; without it there is no autoplay. */
     @Volatile
     var requestHandler: PlaylistRequestHandler = NoOpPlaylistRequestHandler
 
@@ -167,7 +167,7 @@ class Playlist {
     /**
      * Back to an empty queue with no previous, next or autoplay video, no refresh in flight and autoplay
      * unsupported (Player.reset). yt-cast-receiver keeps the next video and the refresh, so a phone that
-     * connects next is offered the old cast's autoplay entry (PARITY P-12).
+     * connects next is offered the old cast's autoplay entry (PARITY adaptation 79).
      */
     fun reset() {
         id = null
