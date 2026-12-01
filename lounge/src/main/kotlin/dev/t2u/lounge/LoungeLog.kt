@@ -34,6 +34,15 @@ object Redact {
     /** A base64url run this long is treated as a credential wherever it appears. */
     private val LONG_RUN = Regex("[A-Za-z0-9_-]{40,}")
 
+    /**
+     * `disconnectBehavior` in a loungeStatus, when it holds a protocol constant of this form, says how a sender left and
+     * names no account or session. It is logged as it is; any other value under that key stays redacted.
+     */
+    private val DISCONNECT_BEHAVIOR_NAME = Regex("MDX_SESSION_DISCONNECT_BEHAVIOR_[A-Z_]{1,64}")
+
+    private fun isDisconnectBehaviorName(key: String?, value: JsonElement): Boolean =
+        key == "disconnectBehavior" && value is JsonPrimitive && value.isString && DISCONNECT_BEHAVIOR_NAME.matches(value.content)
+
     private fun marker(length: Int) = "<redacted len $length>"
 
     /** Redacts [e]; JSON held inside strings (loungeStatus devices, connectionEventDetails, device) is parsed and redacted too. */
@@ -61,7 +70,9 @@ object Redact {
     }
 
     private fun walk(e: JsonElement, key: String?, force: Boolean): JsonElement = when (e) {
-        is JsonObject -> JsonObject(e.entries.associate { (k, v) -> k to walk(v, k, force || k in SECRET_KEYS) })
+        is JsonObject -> JsonObject(
+            e.entries.associate { (k, v) -> k to walk(v, k, force || (k in SECRET_KEYS && !isDisconnectBehaviorName(k, v))) },
+        )
         is JsonArray -> {
             val secretSlot = e.size >= 2 && (e[0] as? JsonPrimitive)?.takeIf { it.isString }?.content in setOf("c", "S")
             JsonArray(
@@ -77,7 +88,7 @@ object Redact {
     private fun redactPrimitive(p: JsonPrimitive, key: String?, force: Boolean): JsonPrimitive {
         if (!p.isString || p.content.isEmpty()) return p
         if (force) return JsonPrimitive(marker(p.content.length))
-        if (key in EXEMPT_KEYS) return p
+        if (key in EXEMPT_KEYS || isDisconnectBehaviorName(key, p)) return p
         val t = p.content.trim()
         if (t.startsWith("{") || t.startsWith("[")) {
             try {
