@@ -174,9 +174,8 @@ class YtDlpUpdater(
         val current = runCatching { gateway.version() }.getOrNull()
         val latest = try {
             gateway.latestVersion(chosen)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Throwable) {
+        } catch (e: Throwable) {
+            e.rethrowIfCancellation()
             null
         }
         YtDlpCheck(current, latest, chosen, latest?.let { ytdlpAvailable(it, current, chosen) })
@@ -252,9 +251,8 @@ class YtDlpUpdater(
     suspend fun version(): String? = withContext(dispatcher) {
         try {
             gateway.version()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Throwable) {
+        } catch (e: Throwable) {
+            e.rethrowIfCancellation()
             null
         }
     }
@@ -286,32 +284,15 @@ class YtDlpUpdater(
         virtualNow += ms
     }
 
-    private fun isBusy(): Boolean = try {
-        busy()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: Throwable) {
-        false
-    }
+    private fun isBusy(): Boolean = guarded({ false }) { busy() }
 
-    private fun isAutoEnabled(): Boolean = try {
-        autoEnabled()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: Throwable) {
-        false // unreadable setting: no download without the user's consent
-    }
+    // unreadable setting: no download without the user's consent
+    private fun isAutoEnabled(): Boolean = guarded({ false }) { autoEnabled() }
 
     /** SKIPPED "off" was announced for the current stretch of the switch being off. */
     private var offAnnounced = false
 
-    private fun isCasting(): Boolean = try {
-        casting()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: Throwable) {
-        false
-    }
+    private fun isCasting(): Boolean = guarded({ false }) { casting() }
 
     /** Why an update must wait now ("casting" before "busy"), or null when the way is clear. */
     private fun postponeReason(): String? = when {
@@ -320,35 +301,18 @@ class YtDlpUpdater(
         else -> null
     }
 
-    private fun wall(): Long = try {
-        wallMs()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: Throwable) {
-        System.currentTimeMillis()
-    }
+    private fun wall(): Long = guarded({ System.currentTimeMillis() }) { wallMs() }
 
     /** The persisted record; null without a store, the empty record when the store throws. */
     private fun loadRecord(): YtDlpRecord? {
         val store = record ?: return null
-        return try {
-            store.load()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Throwable) {
-            YtDlpRecord()
-        }
+        return guarded({ YtDlpRecord() }) { store.load() }
     }
 
     private fun saveRecord(r: YtDlpRecord) {
         val store = record ?: return
-        try {
-            store.save(r)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Throwable) {
-            // a failing record file must not stop an update
-        }
+        // a failing record file must not stop an update
+        guarded({}) { store.save(r) }
     }
 
     /** null when an update is due by [rec]; else "recent" (a success is too fresh) or "retry-wait" (an attempt is). */
@@ -492,21 +456,11 @@ class YtDlpUpdater(
         }
     }
 
-    private fun chosenChannel(): String = try {
-        channel().takeIf { it in YTDLP_CHANNELS } ?: YTDLP_DEFAULT_CHANNEL
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: Throwable) {
-        YTDLP_DEFAULT_CHANNEL
-    }
+    private fun chosenChannel(): String =
+        guarded({ YTDLP_DEFAULT_CHANNEL }) { channel().takeIf { it in YTDLP_CHANNELS } ?: YTDLP_DEFAULT_CHANNEL }
 
     private fun deliver(event: Map<String, Any?>) {
-        try {
-            onEvent(event)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Throwable) {
-            // a broken evidence sink must not end the loop
-        }
+        // a broken evidence sink must not end the loop
+        guarded({}) { onEvent(event) }
     }
 }
