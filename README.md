@@ -1,14 +1,42 @@
 <div align="center">
-  <img src="docs/screenshots/dialup-icon.svg" width="20%" />
-</div>
+  <img src="docs/screenshots/dialup-icon.svg" width="160" alt="DialUP icon" />
 
-# DialUP for Android
+  <h1>DialUP for Android</h1>
+
+  <p><strong>Cast YouTube and YouTube Music to UPnP/DLNA speakers, with only your phone.</strong></p>
+
+  <p>
+    <a href="https://github.com/marcellocgg03/dial-UP/actions/workflows/ci.yml"><img src="https://github.com/marcellocgg03/dial-UP/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status" /></a>
+    <a href="https://github.com/marcellocgg03/dial-UP/releases/latest"><img src="https://img.shields.io/github/v/release/marcellocgg03/dial-UP?label=release" alt="Latest release" /></a>
+    <a href="#requirements"><img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&amp;logoColor=white" alt="Android 8.0 or newer" /></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--only-blue" alt="Licence: GPL-3.0-only" /></a>
+  </p>
+
+  <p>
+    <a href="https://github.com/marcellocgg03/dial-UP/releases/latest"><img src="docs/badges/get-it-on-github.png" alt="Get it on GitHub" height="80" /></a>
+  </p>
+
+  <p>
+    <a href="#features">Features</a> ·
+    <a href="#install">Install</a> ·
+    <a href="#playback-modes">Playback modes</a> ·
+    <a href="#build-from-source">Build</a> ·
+    <a href="CHANGELOG.md">Changelog</a> ·
+    <a href="https://github.com/marcellocgg03/dial-UP/releases/tag/nightly">Nightly build</a>
+  </p>
+</div>
 
 An Android app that acts as a bridge between UPnP/DLNA media renderers and Casting. It finds UPnP/DLNA
 renderers on the Wi-Fi network, emulates each one as a modern cast target in the actual YouTube and YouTube Music apps (DIAL), resolves
 audio with yt-dlp, remuxes or transcodes with ffmpeg, and serves the stream to the renderer.
 
 **This project currently casts audio-only! Video capabilities are planned as a possible future upgrade**
+
+<p align="center">
+  <img src="docs/screenshots/renderers.png" alt="Renderers tab" width="30%" />
+  <img src="docs/screenshots/settings.png" alt="Settings tab" width="30%" />
+  <img src="docs/screenshots/cast-menu.png" alt="Cast menu" width="30%" />
+</p>
 
 ## Requirements
 
@@ -31,7 +59,7 @@ app and the next stable release installs over it.
 
 ## Features
 
-- **Gapless track changes**: Helps ensure a seamless transition between tracks without an noticable wait, for renderers that support it. Off for new installs (an install that has already run keeps its setting); turn it on in Settings.
+- **Gapless track changes**: Helps ensure a seamless transition between tracks without a noticeable wait, for renderers that support it. Off for new installs (an install that has already run keeps its setting); turn it on in Settings.
 - **Prefetch**: the next track is looked up and prepared while the current one plays (Settings, *Prepare the next track ahead*, on by default). With it off there is a noticeable pause between tracks, and gapless is unavailable.
 - **Caching** (Cached mode): renderer-ready audio files are cached locally so they aren't downloaded with yt-dlp again. Newly downloaded sources are temporary and removed when no longer in use; sources retained by older versions can be removed with "Clear cache". Oldest entries are purged automatically to make space, and tracks too big for the cache aren't kept. Android's "Clear cache" also empties it
 - **Playback modes**: Streaming, Direct or Cached, chosen in Settings; see [Playback modes](#playback-modes) below.
@@ -60,12 +88,6 @@ app and the next stable release installs over it.
 - No account, no server of its own and no analytics. Everything runs locally.
 - A Google account is not required and is never connected. DialUP does not sign in to anything: yt-dlp looks up the
   audio anonymously, and the phone sends the speaker only a link to its own address on your network.
-
-<div style="display: flex; gap: 16px; align-items: center;">
-  <img src="docs/screenshots/renderers.png" alt="Renderers tab" style="width: 32%;" />
-  <img src="docs/screenshots/settings.png" alt="Settings tab" style="width: 32%;" />
-  <img src="docs/screenshots/cast-menu.png" alt="Cast menu" style="width: 32%;" />
-</div>
 
 ## Build from source
 
@@ -96,7 +118,9 @@ DialUP is a Kotlin port of [Tube2U[PnP]](https://github.com/deaksa/tube2upnp) by
 logic come from [yt-cast-receiver](https://github.com/patrickkfkan/yt-cast-receiver) and
 [peer-dial](https://github.com/patrickkfkan/peer-dial) by [Patrick Kan](https://github.com/patrickkfkan)
 (peer-dial originally by Louay Bassbouss, Fraunhofer FOKUS). Audio lookup uses [yt-dlp](https://github.com/yt-dlp/yt-dlp).
-Thanks to everyone involved. Full attributions and licences are in `THIRD_PARTY_NOTICES.md`.
+The "Get it on GitHub" badge is by flocke
+([CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/)), from
+[Kunzisoft/Github-badge](https://github.com/Kunzisoft/Github-badge). Thanks to everyone involved. Full attributions and licences are in `THIRD_PARTY_NOTICES.md`.
 
 ## Licence
 
