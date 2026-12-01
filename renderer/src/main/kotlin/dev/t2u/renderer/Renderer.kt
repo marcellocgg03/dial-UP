@@ -23,7 +23,6 @@ import dev.t2u.media.dlnaFeatures
 import dev.t2u.media.mimeOf
 import dev.t2u.upnp.DeviceDescription
 import dev.t2u.upnp.DidlItem
-import dev.t2u.upnp.UpnpError
 import dev.t2u.upnp.buildDidl
 import dev.t2u.upnp.cleanSpeakerText
 import dev.t2u.upnp.fetchDescription
@@ -140,15 +139,13 @@ class Renderer(
      * last error and the sender-facing state, and ends with [destroy] (it runs on the renderer's own scope). No SOAP call
      * feeds it; the poll and the player events already hold everything it shows.
      */
-    private val liveUi = combine(statusFlow, _name, _nowPlaying, _lastError, _live) { status, name, track, error, live ->
+    val ui: StateFlow<SpeakerUi> = combine(statusFlow, _name, _nowPlaying, _lastError, _live) { status, name, track, error, live ->
         snapshot(status, name, track, error, live)
     }.distinctUntilChanged().stateIn(
         scope,
         SharingStarted.Eagerly,
         snapshot(PlayerStatus.IDLE, null, null, null, _live.value),
     )
-
-    val ui: StateFlow<SpeakerUi> = liveUi
 
     private val soap = SoapTransport(
         deps.http,

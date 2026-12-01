@@ -61,10 +61,6 @@ fun cleanDisplayName(raw: String, maxCodePoints: Int = MAX_RENDERER_NAME): Strin
 /** The trimmed [raw] when it is a usable name, else null. */
 fun cleanRendererName(raw: String): String? = if (rendererNameProblem(raw) == null) raw.trim() else null
 
-/** The name a renderer shows: the cleaned [userName] when there is a usable one, else the [describedName]. */
-fun shownRendererName(userName: String?, describedName: String): String =
-    userName?.let { cleanRendererName(it) } ?: describedName
-
 /**
  * The renderer names. [warn] receives one line per problem (unreadable file, dropped entry, refused set, failed write); it is
  * never used for control flow and nothing here throws on a bad file. [get] reads a volatile snapshot, so a renderer can ask from
