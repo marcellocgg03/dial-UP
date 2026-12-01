@@ -3,8 +3,9 @@
 package dev.t2u.renderer
 
 // Renaming: the names the author gave their renderers. The map lives in <dataDir>/names.json next to
-// hidden.json and manual.json, as a JSON object keyed by UDN: {"uuid": {"name": "Kitchen"}}. A user name replaces the whole shown
-// name (card and DIAL friendly name) exactly as typed, trimmed. Matching (hide, manual, ports, the name filter) never uses it.
+// hidden.json and manual.json, as a JSON object keyed by UDN: {"uuid": {"name": "Kitchen"}}. A user name replaces the speaker's
+// own name (card and DIAL friendly name), trimmed, and is shown with the name prefix in front of it (Renderer.shownName, PARITY
+// adaptation 2). Matching (hide, manual, ports, the name filter) never uses it.
 
 import dev.t2u.upnp.AtomicWriteOptions
 import dev.t2u.upnp.stringOrNull

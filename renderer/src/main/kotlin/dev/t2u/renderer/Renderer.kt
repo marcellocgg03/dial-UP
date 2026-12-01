@@ -4,8 +4,8 @@ package dev.t2u.renderer
 //
 // One UPnP MediaRenderer exposed as one YouTube cast receiver. The renderer is the lounge Player: play,
 // pause, stop, seek and volume from the sender become SOAP calls to the speaker. The gapless next-track handover
-// (SetNextAVTransportURI) and the prefetch behind it, the format chain and the per-speaker format learning live in this
-// class and in FormatChain.kt. SponsorBlock and play history are not implemented.
+// (SetNextAVTransportURI) and the prefetch behind it live in PrefetchCoordinator.kt; the format chain and the
+// per-speaker format learning live in FormatLearner.kt and FormatChain.kt. SponsorBlock and play history are not implemented.
 
 import dev.t2u.lounge.AutoplayMode
 import dev.t2u.lounge.CastReceiver
@@ -1768,7 +1768,7 @@ class Renderer(
     @Volatile private var resyncWatch: Pair<Current, Long>? = null
 
     /**
-     * The phone is on [host] now. Streams are built with it from here on and the old address is remembered as ours. A
+     * The phone is on [host] now. Streams are built with it from here on and the old address is remembered as ours.
      * A renderer paused by [onNetworkLost] is re-synced and polled after the address returns. A direct address change also
      * uses [resyncAfterNetworkReturn].
      */
