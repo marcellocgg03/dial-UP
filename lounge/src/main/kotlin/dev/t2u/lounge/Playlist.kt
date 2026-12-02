@@ -50,6 +50,8 @@ data class PlaylistState(
  * Events (kind "playlist": playlistSet, playlistUpdated, playlistCleared, playlistAdded,
  * videoAdded, videoRemoved, videoSelected, autoplayModeChange, ...) go to [events]; the Node
  * event emitter has no listener consumer in the Kotlin port, status is derived from state instead.
+ *
+ * The class is not thread-safe: callers must serialise access (YouTubeApp handles messages under its message lock).
  */
 class Playlist {
     var events: EventSink = NoEvents
@@ -247,6 +249,11 @@ class Playlist {
      * suspended cancels the first, which then returns without touching previous or next. An answer is written
      * only while the current video is still the one the refresh started for (compared by identity). A current video
      * without a playlist index is skipped unless [force] is true (an autoplay hop, see [refreshAfterHop]).
+     *
+     * The cancel protocol has four checks. A newer refresh cancels the older request; the catch tells that
+     * apart from a cancelled caller with `request.isCancelled && isActive` and sets `aborted`, so the older
+     * refresh returns without writing. `inFlight === request` clears only the refresh's own handle, never a
+     * newer one. `current === cur` keeps a late answer from bringing an old queue back (D-11).
      */
     private suspend fun refreshPreviousNext(force: Boolean = false) {
         abortRefresh()
