@@ -135,6 +135,8 @@ internal class PipeTee(
         out: Outcome,
     ) {
         val stall = StallWatchdog(stallTimeoutMs, stallCheckMs)
+        // Known and deferred to Phase 19 (see TODO.md): media WR-02, a stop or rebind cancels these watchdogs while the
+        // read stays blocked; media WR-03, a run whose input broke off can be cached as complete.
         coroutineScope {
             val watchdog = launch {
                 stall.watch {
