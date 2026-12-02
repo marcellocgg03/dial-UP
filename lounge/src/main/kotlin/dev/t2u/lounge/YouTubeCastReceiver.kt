@@ -11,6 +11,8 @@ import dev.t2u.dial.DialConfig
 import dev.t2u.dial.DialRequest
 import dev.t2u.dial.DialServer
 import dev.t2u.upnp.EventSink
+import dev.t2u.upnp.rethrowIfCancellation
+import dev.t2u.upnp.safeEvent
 import dev.t2u.upnp.NoEvents
 import dev.t2u.upnp.SsdpDevice
 import kotlinx.coroutines.CancellationException
@@ -121,17 +123,15 @@ class YouTubeCastReceiver(
             deps.scope.launch {
                 try {
                     stop()
-                } catch (e: CancellationException) {
-                    throw e
                 } catch (e: Exception) {
+                    e.rethrowIfCancellation()
                     note("error", "where" to "terminate-stop", "error" to (e::class.simpleName ?: "Throwable"))
                 }
                 note("terminated", "error" to (error::class.simpleName ?: "Throwable"))
                 try {
                     onTerminate(error)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+                    e.rethrowIfCancellation()
                     // the owner's callback must not break the receiver
                 }
             }
@@ -341,9 +341,8 @@ class YouTubeCastReceiver(
         // which receiver the sender's launch reached (a wrong-target cast shows here); no pairing code is logged
         note("launchTarget", "dialPort" to (dial?.resolvedPort() ?: options.dialPort), "dialUuid" to uuid, "name" to friendlyName)
         app.launch(body)
-    } catch (e: CancellationException) {
-        throw e
     } catch (e: Exception) {
+        e.rethrowIfCancellation()
         note("launchFailed", "error" to (e::class.simpleName ?: "Throwable"), "message" to Redact.text(e.message ?: "").take(300))
         null
     }
@@ -361,18 +360,14 @@ class YouTubeCastReceiver(
     private inline fun runQuietly(block: () -> Unit) {
         try {
             block()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            e.rethrowIfCancellation()
             // cleaning up after a failure
         }
     }
 
     private fun note(type: String, vararg fields: Pair<String, Any?>) {
-        try {
-            deps.sink.event("lounge-receiver", mapOf<String, Any?>("type" to type) + fields)
-        } catch (_: Exception) {
-            // an event sink must not break the receiver
-        }
+        // an event sink must not break the receiver
+        deps.sink.safeEvent("lounge-receiver", mapOf<String, Any?>("type" to type) + fields)
     }
 }

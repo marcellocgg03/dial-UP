@@ -4,6 +4,7 @@ package dev.t2u.lounge
 
 import dev.t2u.upnp.EventSink
 import dev.t2u.upnp.NoEvents
+import dev.t2u.upnp.safeEvent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
@@ -304,11 +305,8 @@ class Playlist {
     }
 
     private fun emit(type: String, vararg fields: Pair<String, Any?>) {
-        try {
-            events.event("playlist", mapOf<String, Any?>("type" to type) + fields)
-        } catch (_: Exception) {
-            // An event sink must not break the queue.
-        }
+        // An event sink must not break the queue.
+        events.safeEvent("playlist", mapOf<String, Any?>("type" to type) + fields)
     }
 }
 

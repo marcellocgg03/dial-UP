@@ -3,8 +3,9 @@ package dev.t2u.lounge
 // Port of yt-cast-receiver 2.1.0 lib/Player.js (MIT, Copyright (c) Patrick Kan).
 
 import dev.t2u.upnp.EventSink
+import dev.t2u.upnp.rethrowIfCancellation
+import dev.t2u.upnp.safeEvent
 import dev.t2u.upnp.NoEvents
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -197,9 +198,8 @@ abstract class Player {
         setStatusAndEmit(PlayerStatus.LOADING, aid)
         val result = try {
             doPlay(video, position)
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
+            e.rethrowIfCancellation()
             log("playFailed", "error" to (e::class.simpleName ?: e.javaClass.name))
             false
         }
@@ -209,9 +209,8 @@ abstract class Player {
             // stale and the next autoplay video exists, then tell the listeners.
             try {
                 queue.refreshAfterHop()
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: Exception) {
+                e.rethrowIfCancellation()
                 log("hopRefreshFailed", "error" to (e::class.simpleName ?: e.javaClass.name))
             }
             setStatusAndEmit(null, aid)
@@ -366,9 +365,8 @@ abstract class Player {
         if (clear) {
             try {
                 doClear()
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: Exception) {
+                e.rethrowIfCancellation()
                 log("clearFailed", "error" to (e::class.simpleName ?: e.javaClass.name))
             }
         }
@@ -377,9 +375,8 @@ abstract class Player {
                 previousState = null
                 setStatusAndEmitLocked(PlayerStatus.IDLE, aid)
             }
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
+            e.rethrowIfCancellation()
             log("resetEmitFailed", "error" to (e::class.simpleName ?: e.javaClass.name))
         }
     }
@@ -448,9 +445,8 @@ abstract class Player {
         for (listener in failureListeners) {
             try {
                 listener.onPlaybackFailure(reason)
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: Exception) {
+                e.rethrowIfCancellation()
                 log("listenerError", "error" to (e::class.simpleName ?: e.javaClass.name))
             }
         }
@@ -494,9 +490,8 @@ abstract class Player {
         for (listener in listeners) {
             try {
                 listener.onState(event)
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: Exception) {
+                e.rethrowIfCancellation()
                 log("listenerError", "error" to (e::class.simpleName ?: e.javaClass.name))
             }
         }
@@ -508,10 +503,7 @@ abstract class Player {
      * [reportPlaybackFailure]'s reason). The [type] names the failing step.
      */
     private fun log(type: String, vararg fields: Pair<String, Any?>) {
-        try {
-            events.event("player", mapOf<String, Any?>("type" to type) + fields)
-        } catch (_: Exception) {
-            // An event sink must not break playback.
-        }
+        // An event sink must not break playback.
+        events.safeEvent("player", mapOf<String, Any?>("type" to type) + fields)
     }
 }
