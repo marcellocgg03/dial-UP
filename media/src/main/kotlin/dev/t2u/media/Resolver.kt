@@ -149,37 +149,15 @@ class Resolver(private val gateway: YtDlpGateway) {
 
     companion object {
         /** The last 3 non-blank stderr lines joined by " | ", as resolver.js builds its error text. */
-        fun errorTail(stderr: String): String =
-            redactUrls(stderr.trim().lines().filter { it.isNotBlank() }.takeLast(3).joinToString(" | ")).take(600)
-
-        private val URL_WITH_PATH = Regex("(https?://[^/\\s|]+)[^\\s|]*")
+        fun errorTail(stderr: String): String = dev.t2u.media.errorTail(stderr)
 
         /** Keeps the host of any URL in yt-dlp's error text, drops path and signed query. */
-        fun redactUrls(text: String): String = URL_WITH_PATH.replace(text, "$1/...")
+        fun redactUrls(text: String): String = dev.t2u.media.redactUrls(text)
 
-        private const val MAX_STEPS = 25
-        private const val MAX_STEP_CHARS = 160
-
-        /**
-         * The lines of a verbose lookup that say what yt-dlp did: the `[youtube]` steps and the JS runtime/challenge
-         * lines. Video ids are dropped and URLs reduced to their host; nothing else from stderr is kept.
-         */
-        fun stepLines(result: GatewayResult, id: String): List<String> =
-            result.stderrHead.lineSequence()
-                .map { it.trim() }
-                .filter { it.startsWith("[youtube]") || it.contains("JS runtimes") || it.contains("[jsc]") }
-                .map { redactUrls(it.replace("$id:", "")).replace(Regex("\\s+"), " ").take(MAX_STEP_CHARS) }
-                .distinct()
-                .take(MAX_STEPS)
-                .toList()
+        /** The lines of a verbose lookup that say what yt-dlp did (see the top-level stepLines). */
+        fun stepLines(result: GatewayResult, id: String): List<String> = dev.t2u.media.stepLines(result, id)
 
         /** yt-dlp prints "[debug] JS runtimes: ..." under -v. */
-        fun jsRuntimeLine(result: GatewayResult): String? {
-            for (text in listOf(result.stderrHead, result.stderrTail)) {
-                val line = text.lineSequence().firstOrNull { it.contains("JS runtimes") }
-                if (line != null) return line.trim().take(300)
-            }
-            return null
-        }
+        fun jsRuntimeLine(result: GatewayResult): String? = dev.t2u.media.jsRuntimeLine(result)
     }
 }
