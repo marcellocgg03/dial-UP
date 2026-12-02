@@ -4,9 +4,9 @@ package dev.dialup.app
 // one on the JVM. GPL-3.0-only.
 
 import dev.t2u.renderer.BridgeNetwork
+import dev.t2u.upnp.rethrowIfCancellation
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
-import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * What [RebindApplier] needs from the cast feature. Every member is a thin wrapper over what [CastFeature] already had; the
@@ -81,9 +81,8 @@ internal class RebindApplier(private val target: RebindTarget) {
         val oldIp = target.lastIp
         try {
             applyUnguarded(reason, oldIp)
-        } catch (e: CancellationException) {
-            throw e
         } catch (t: Throwable) {
+            t.rethrowIfCancellation()
             try {
                 target.event(
                     "net",

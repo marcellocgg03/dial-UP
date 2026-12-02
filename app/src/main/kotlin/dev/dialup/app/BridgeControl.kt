@@ -15,7 +15,7 @@ import dev.dialup.app.model.restartSequence
 import dev.dialup.app.model.startDecision
 import dev.dialup.app.model.startWanted
 import dev.dialup.app.model.startWhenStopped
-import kotlinx.coroutines.CancellationException
+import dev.t2u.upnp.rethrowIfCancellation
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
@@ -117,9 +117,8 @@ object BridgeControl {
             if (!MaintenanceMarker.end(app)) return@run
             try {
                 (ServiceHub.service?.evidence ?: offlineEvidence(app.filesDir)).event("maintenance", mapOf("state" to "end", "source" to source))
-            } catch (e: CancellationException) {
-                throw e
             } catch (t: Throwable) {
+                t.rethrowIfCancellation()
                 Log.w("t2u", "maintenance end event failed: ${t.javaClass.name}")
             }
             applyStart(app, AppSettings.of(app).data.value.bridgeEnabled, ServiceHub.service != null)

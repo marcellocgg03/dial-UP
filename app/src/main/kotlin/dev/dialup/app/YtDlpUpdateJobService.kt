@@ -13,7 +13,7 @@ import dev.dialup.app.model.YtDlpJobAction
 import dev.dialup.app.model.startWanted
 import dev.dialup.app.model.ytdlpJobAction
 import dev.t2u.media.YtDlpUpdater
-import kotlinx.coroutines.CancellationException
+import dev.t2u.upnp.rethrowIfCancellation
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -68,9 +68,8 @@ class YtDlpUpdateJobService : JobService() {
         running = scope.launch {
             try {
                 withTimeoutOrNull(JOB_RUN_LIMIT_MS) { runUpdate() }
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: Throwable) {
+                e.rethrowIfCancellation()
                 Log.w(TAG, "run failed", e)
             } finally {
                 jobFinished(params, false)
