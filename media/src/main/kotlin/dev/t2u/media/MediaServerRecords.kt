@@ -13,9 +13,6 @@ internal class Outcome {
     /** True when the answer was the server's own busy limit (503 with Retry-After), not a failure to produce the stream. */
     var busy: Boolean = false
 
-    /** With [busy]: the refusal was the token's own cap, not the global limit. */
-    var perTokenBusy: Boolean = false
-
     /** True when every attempt of the ladder failed because YouTube refused the stream (a 403 or 410), so no other format can work. */
     var upstreamRefused: Boolean = false
 
