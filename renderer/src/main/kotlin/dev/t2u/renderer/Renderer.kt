@@ -1611,7 +1611,7 @@ class Renderer(
         val state = soap.transportState()
         val raw = speakerPosition()
         val now = deps.clock()
-        val holding = !seekSettled(p, state, raw, now)
+        val holding = !seekSettled(p, state, raw, now, config.startTimeoutMs)
         val told = if (holding || raw == null) p.target else raw
         p.shown = told
         p.shownAt = now
@@ -1630,40 +1630,6 @@ class Renderer(
     }
 
     /**
-     * Has the speaker finished a pending Seek, or have we waited long enough for it? [state] and [raw] are one reading
-     * of the speaker (the transport state and the position with our offset; null when unreadable). Settled when the
-     * deadline has passed, or the state is STOPPED or NO_MEDIA_PRESENT, or the state is PLAYING or PAUSED_PLAYBACK and
-     * either the speaker has been seen TRANSITIONING since the Seek or its position is near the target (a fast speaker
-     * that never shows TRANSITIONING). A PLAYING speaker with its old position is not settled: it has not yet noticed
-     * the Seek. Records that TRANSITIONING was seen.
-     */
-    private fun seekSettled(p: PendingSeek, state: String?, raw: Double?, now: Long): Boolean {
-        if (state != null && state !in SEEK_SETTLED_STATES) p.sawTransitioning = true
-        // A start is held until the speaker plays or the start is given up on (the hard cap), not for a Seek's 15 s.
-        val deadline = if (p.start) config.startTimeoutMs * START_HARD_CAP_FACTOR else SEEK_SETTLE_DEADLINE_MS
-        if (now - p.startedMs > deadline) return true
-        // The hold of a Play after a paused Seek: PAUSED_PLAYBACK at the target is still the old state, only PLAYING ends it.
-        // A start hold ends only when the speaker plays, or is paused from its own app: STOPPED is how a speaker looks before it starts.
-        if (p.start) return state == "PLAYING" || state == "PAUSED_PLAYBACK"
-        if (p.awaitPlay) return state == "PLAYING" || state == "STOPPED" || state == "NO_MEDIA_PRESENT"
-        if (state == null || state !in SEEK_SETTLED_STATES) return false
-        if (state == "STOPPED" || state == "NO_MEDIA_PRESENT") return true
-        if (p.sawTransitioning) return true
-        return raw != null && nearSeekTarget(p, state, raw, now)
-    }
-
-    /**
-     * Is [raw] where a speaker that has taken the Seek would be? Playing, it has moved on from the target for at most
-     * the time since the Seek; paused, it sits at the target. Both within [SEEK_CORRECTION_TOLERANCE_S]. The old
-     * position of a lagging speaker is far from the target, which is what tells the two apart.
-     */
-    private fun nearSeekTarget(p: PendingSeek, state: String, raw: Double, now: Long): Boolean {
-        val tol = SEEK_CORRECTION_TOLERANCE_S
-        val sinceSeek = if (state == "PLAYING") (now - p.startedMs) / 1000.0 else 0.0
-        return raw >= p.target - tol && raw <= p.target + sinceSeek + tol
-    }
-
-    /**
      * Called by the poll with the transport [state] and position [polledRaw] (offset added; null when it did not read
      * one) it just read: drops a pending Seek the speaker has finished (or that outlived the deadline) and, when the
      * sender's seekbar has drifted from the speaker's position, sends the speaker's position once. The sender counts on
@@ -1675,7 +1641,7 @@ class Renderer(
         // The Seek was sent after this poll began reading: the state it holds is from before the Seek.
         if (p.id > seekSeqAtStart) return
         val now = deps.clock()
-        if (!seekSettled(p, state, polledRaw, now)) return
+        if (!seekSettled(p, state, polledRaw, now, config.startTimeoutMs)) return
         // While the hold lasted a PLAYING player was reported to the sender as buffering (Player.getState).
         val wasBuffering = status == PlayerStatus.PLAYING
         pending = null
@@ -1711,13 +1677,14 @@ class Renderer(
     private suspend fun checkDrift(state: String, polledRaw: Double?) {
         val c = current
         val expected = senderPosition()
-        if (state != "PLAYING" || polledRaw == null || expected == null || status != PlayerStatus.PLAYING ||
-            pending != null || c == null || !c.playSent
-        ) {
+        if (!driftCheckOn(state, polledRaw, expected, status, pending, c)) {
             driftPolls.set(0)
             return
         }
-        if (Math.abs(polledRaw - expected) <= SEEK_CORRECTION_TOLERANCE_S) {
+        // driftCheckOn has shown that both positions are known.
+        val speakerAt = checkNotNull(polledRaw)
+        val senderAt = checkNotNull(expected)
+        if (!drifted(speakerAt, senderAt)) {
             driftPolls.set(0)
             return
         }
@@ -1725,7 +1692,7 @@ class Renderer(
         if (deps.clock() - lastCorrectionAt < DRIFT_MIN_GAP_MS) return
         note(
             "info",
-            "Speaker is at ${polledRaw.toInt()} s, the sender's bar at ${expected.toInt()} s - sending the speaker's position",
+            "Speaker is at ${speakerAt.toInt()} s, the sender's bar at ${senderAt.toInt()} s - sending the speaker's position",
         )
         correctSender()
     }
@@ -1787,7 +1754,7 @@ class Renderer(
         val fresh = config.advertiseIp ?: host
         val ipChanged = old != fresh
         ip = fresh
-        ownHosts = (ownHosts.filter { it != fresh && it != old } + listOfNotNull(old?.takeIf { it != fresh })).takeLast(OWN_HOSTS_KEPT)
+        ownHosts = rememberOwnHost(ownHosts, old, fresh)
         networkDown = false
         resetJob?.cancel() // a newer change replaces an older re-sync that is still waiting or reading
         resetJob = scope.launch { resyncAfterNetworkReturn(ipChanged) }
@@ -2036,7 +2003,7 @@ class Renderer(
      */
     private suspend fun startFailedByTimeout(state: String, c: Current?): Boolean {
         if (!sawPlaying && state != "PLAYING" && c != null && status == PlayerStatus.PLAYING &&
-            (c.streamFailed || startTimedOut(c, deps.clock()))
+            (c.streamFailed || startTimedOut(c, deps.clock(), config.startTimeoutMs, pending))
         ) {
             handleStartFailure(c)
             return true
@@ -2149,24 +2116,6 @@ class Renderer(
         // sender's app leaves the cast instead of sitting connected and idle). The player is already STOPPED then, so the
         // reset that follows sends nothing, and the speaker clear leaves another source's URI alone.
         scope.launch { reportPlaybackFailure("the speaker was taken over by another source") }
-    }
-
-    /**
-     * Has the wait for the speaker's first PLAYING run out? [Current.loadedAt] is the last command that can delay it (the
-     * load, a Play, a Seek), so the start timeout counts from the latest of them. A native Seek the speaker accepted and
-     * has not finished (a pending Seek, at most [SEEK_SETTLE_DEADLINE_MS]) also holds the verdict back: a speaker that is
-     * busy seeking is not a speaker that cannot play the format (Lamp, 13 s near the end of a file, 2026-10-21 22:01).
-     * [Current.startedAt] never moves and caps the whole wait at [START_HARD_CAP_FACTOR] times the start timeout, so a
-     * dead speaker that keeps taking Seeks is still given up on. While the media server is recovering from a failed attempt
-     * ([Current.recovering]) the verdict is held the same way, so a slow fresh extraction does not read as a speaker that
-     * cannot play the format.
-     */
-    private fun startTimedOut(c: Current, now: Long): Boolean {
-        if (now - c.startedAt > config.startTimeoutMs * START_HARD_CAP_FACTOR) return true
-        if (c.recovering) return false
-        if (now - c.loadedAt <= config.startTimeoutMs) return false
-        val seeking = pending?.let { !it.start && now - it.startedMs <= SEEK_SETTLE_DEADLINE_MS } == true
-        return !seeking
     }
 
     /**
