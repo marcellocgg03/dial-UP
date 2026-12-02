@@ -83,7 +83,7 @@ class HousekeepingReceiver : BroadcastReceiver() {
         val power = app.getSystemService(PowerManager::class.java)
         val lock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "t2u:tick")
         lock.setReferenceCounted(false)
-        lock.acquire(WAKE_LOCK_TIMEOUT_MS)
+        lock.acquire(HOUSEKEEPING_WAKE_LOCK_MS)
         // runs once, whatever the scope does: a cancelled scope never starts the body below
         val finish = {
             runCatching { if (lock.isHeld) lock.release() }
@@ -106,7 +106,7 @@ class HousekeepingReceiver : BroadcastReceiver() {
     }
 
     private companion object {
-        const val WAKE_LOCK_TIMEOUT_MS = 60_000L
+        const val HOUSEKEEPING_WAKE_LOCK_MS = 60_000L
         const val WORK_TIMEOUT_MS = 45_000L
     }
 }

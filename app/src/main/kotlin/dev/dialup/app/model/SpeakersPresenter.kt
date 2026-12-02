@@ -2,7 +2,6 @@
 // Original Kotlin code for DialUP (Android port of Tube2U[PnP]).
 package dev.dialup.app.model
 
-import dev.dialup.app.AppModel
 import dev.t2u.lounge.PlayerStatus
 import dev.t2u.renderer.ManualSpeaker
 import dev.t2u.renderer.PinnedSpeaker

@@ -28,9 +28,10 @@ import dev.dialup.app.model.waitingForWifi
 import kotlinx.coroutines.delay
 
 /**
- * What the Renderers tab shows and the four dialog flags it keeps: [listing] (the one rule in [rendererListing]), the empty-list
+ * What the Renderers tab shows and the seven dialog flags it keeps: [listing] (the one rule in [rendererListing]), the empty-list
  * [phase], the [busy] UDNs and the flags for the add dialog, the rename dialog ([renaming] is a UDN), the hide confirmation
- * ([confirmingHide] is the UDN of a playing speaker) and the refresh confirmation. Built by [rememberSpeakersUiState].
+ * ([confirmingHide] is the UDN of a playing speaker), the refresh confirmation, the restart offer after a rename, the notice
+ * after a restart for a rename and the TV code dialog ([pairing] is a UDN). Built by [rememberSpeakersUiState].
  */
 internal class SpeakersUiState(
     val listing: RendererListing,
