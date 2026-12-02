@@ -164,4 +164,49 @@ class GuardedRunTest {
         assertEquals(200, (fields["message"] as String).length)
         assertEquals("java.lang.IllegalStateException", fields["error"])
     }
+
+    @Test
+    fun launchReportingReportsNothingWhenTheBlockCompletes() = runBlocking {
+        val seen = mutableListOf<Pair<String, Throwable>>()
+        CoroutineScope(SupervisorJob()).launchReporting("speaker:x", { w, t -> seen.add(w to t) }) { }.join()
+        assertTrue(seen.isEmpty())
+    }
+
+    @Test
+    fun launchReportingReportsAFailureOnceAndEndsNormally() = runBlocking {
+        val seen = mutableListOf<Pair<String, Throwable>>()
+        val boom = IllegalStateException("boom")
+        val job = CoroutineScope(SupervisorJob()).launchReporting("speaker:x", { w, t -> seen.add(w to t) }) { throw boom }
+        job.join()
+        assertEquals(1, seen.size)
+        assertEquals("speaker:x", seen[0].first)
+        assertTrue(seen[0].second === boom)
+        assertTrue(job.isCompleted && !job.isCancelled)
+    }
+
+    @Test
+    fun launchReportingReportsNothingWhenCancelledFromOutside() {
+        val seen = mutableListOf<Pair<String, Throwable>>()
+        val started = CountDownLatch(1)
+        val job = CoroutineScope(SupervisorJob()).launchReporting("speaker:x", { w, t -> seen.add(w to t) }) {
+            started.countDown()
+            awaitCancellation()
+        }
+        assertTrue(started.await(5, TimeUnit.SECONDS))
+        job.cancel()
+        runBlocking { job.join() }
+        assertTrue(job.isCancelled)
+        assertTrue(seen.isEmpty())
+    }
+
+    @Test
+    fun launchReportingLeavesAnErrorToTheScopeHandler() {
+        val seen = mutableListOf<Pair<String, Throwable>>()
+        val handled = java.util.concurrent.atomic.AtomicReference<Throwable?>()
+        val scope = CoroutineScope(SupervisorJob() + kotlinx.coroutines.CoroutineExceptionHandler { _, t -> handled.set(t) })
+        val boom = OutOfMemoryError("test")
+        runBlocking { scope.launchReporting("speaker:x", { w, t -> seen.add(w to t) }) { throw boom }.join() }
+        assertTrue(seen.isEmpty())
+        assertTrue(handled.get() === boom)
+    }
 }

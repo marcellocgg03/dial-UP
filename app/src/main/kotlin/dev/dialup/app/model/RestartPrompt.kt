@@ -3,7 +3,7 @@
 package dev.dialup.app.model
 
 import dev.dialup.app.Failures
-import kotlinx.coroutines.CancellationException
+import dev.t2u.upnp.rethrowIfCancellation
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -196,9 +196,8 @@ class RestartPrompt(
         scope.launch {
             try {
                 if (!action(source)) report(REPORT_WHERE, IllegalStateException("restart did not complete"))
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: Exception) {
+                e.rethrowIfCancellation()
                 // the bridge control does not report a restart that failed (it only returns false or throws), so it is reported here
                 report(REPORT_WHERE, e)
             } finally {
