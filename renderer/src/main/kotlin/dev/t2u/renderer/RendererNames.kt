@@ -3,8 +3,9 @@
 package dev.t2u.renderer
 
 // Renaming: the names the author gave their renderers. The map lives in <dataDir>/names.json next to
-// hidden.json and manual.json, as a JSON object keyed by UDN: {"uuid": {"name": "Kitchen"}}. A user name replaces the whole shown
-// name (card and DIAL friendly name) exactly as typed, trimmed. Matching (hide, manual, ports, the name filter) never uses it.
+// hidden.json and manual.json, as a JSON object keyed by UDN: {"uuid": {"name": "Kitchen"}}. A user name replaces the speaker's
+// own name (card and DIAL friendly name), trimmed, and is shown with the name prefix in front of it (Renderer.shownName, PARITY
+// adaptation 2). Matching (hide, manual, ports, the name filter) never uses it.
 
 import dev.t2u.upnp.AtomicWriteOptions
 import dev.t2u.upnp.stringOrNull
@@ -60,10 +61,6 @@ fun cleanDisplayName(raw: String, maxCodePoints: Int = MAX_RENDERER_NAME): Strin
 
 /** The trimmed [raw] when it is a usable name, else null. */
 fun cleanRendererName(raw: String): String? = if (rendererNameProblem(raw) == null) raw.trim() else null
-
-/** The name a renderer shows: the cleaned [userName] when there is a usable one, else the [describedName]. */
-fun shownRendererName(userName: String?, describedName: String): String =
-    userName?.let { cleanRendererName(it) } ?: describedName
 
 /**
  * The renderer names. [warn] receives one line per problem (unreadable file, dropped entry, refused set, failed write); it is
