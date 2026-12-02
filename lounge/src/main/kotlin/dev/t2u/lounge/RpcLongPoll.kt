@@ -19,7 +19,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Response
 import java.io.IOException
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * The RPC long-poll of one [Session]. [deliver] gets each decoded batch (the session updates the bind parameters and
@@ -60,12 +59,7 @@ internal class RpcLongPoll(
 
     private class Opened(val call: Call, val response: Response)
 
-    /** Consecutive quick reader deaths, across readers (a refresh starts a new reader); reset by a healthy or normally ended stream. */
-    private val quickDeaths = AtomicInteger(0)
-
-    /** True once the cap handed over to a token refresh and no healthy stream has been read since. */
-    @Volatile
-    private var refreshedForDeaths = false
+    private val health = ReaderHealth()
 
     /** The reader that is current, or null; a reader whose handle is no longer this one stops. */
     @Volatile
@@ -160,41 +154,28 @@ internal class RpcLongPoll(
             }
             currentCoroutineContext().ensureActive()
             val lived = (System.nanoTime() - started) / 1_000_000
+            // the class only, never the text: it may carry what the payload said
+            val name = death?.let { it::class.simpleName ?: "Throwable" }
             if (death != null) {
-                // the class only, never the text: it may carry what the payload said
-                val name = death::class.simpleName ?: "Throwable"
                 log.session("rpc-reader-died", "error" to name)
                 if (current !== handle) return
-                if (lived < MIN_STREAM_MS) {
-                    if (quickDeaths.incrementAndGet() >= MAX_QUICK_READER_DEATHS) {
-                        if (starting()) {
-                            giveUp(SessionException("RPC reader failed while the session started ($name)"))
-                            return
-                        }
-                        if (refreshedForDeaths) {
-                            giveUp(SessionException("RPC reader keeps failing ($name)"))
-                            return
-                        }
-                        refreshedForDeaths = true
-                        quickDeaths.set(0)
-                        problem("rpc-reader", "reader keeps dying", death)
-                        scope.launch {
-                            try {
-                                refreshToken()
-                            } catch (r: Exception) {
-                                r.rethrowIfCancellation()
-                                // refreshLoungeToken already ended the session and called onTerminate
-                            }
-                        }
-                        return
-                    }
-                } else {
-                    quickDeaths.set(0)
-                    refreshedForDeaths = false
+            }
+            when (health.afterStream(death != null, lived, starting)) {
+                ReaderVerdict.GIVE_UP_STARTING -> {
+                    giveUp(SessionException("RPC reader failed while the session started ($name)"))
+                    return
                 }
-            } else {
-                quickDeaths.set(0)
-                refreshedForDeaths = false
+                ReaderVerdict.GIVE_UP -> {
+                    giveUp(SessionException("RPC reader keeps failing ($name)"))
+                    return
+                }
+                ReaderVerdict.REFRESH -> {
+                    // only a death takes the refresh
+                    death?.let { problem("rpc-reader", "reader keeps dying", it) }
+                    launchRefresh()
+                    return
+                }
+                ReaderVerdict.REOPEN -> Unit
             }
             if (current !== handle) return
             // a stream that dies at once must not turn into a busy loop
@@ -206,15 +187,20 @@ internal class RpcLongPoll(
                 e.rethrowIfCancellation()
                 if (current !== handle) return
                 log.error("rpc-connect", e)
-                scope.launch {
-                    try {
-                        refreshToken()
-                    } catch (r: Exception) {
-                        r.rethrowIfCancellation()
-                        // refreshLoungeToken already ended the session and called onTerminate
-                    }
-                }
+                launchRefresh()
                 return
+            }
+        }
+    }
+
+    /** Refreshes the lounge token in a separate coroutine, as the reader's own job is about to end. */
+    private fun launchRefresh() {
+        scope.launch {
+            try {
+                refreshToken()
+            } catch (r: Exception) {
+                r.rethrowIfCancellation()
+                // refreshLoungeToken already ended the session and called onTerminate
             }
         }
     }
