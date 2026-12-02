@@ -16,7 +16,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import okhttp3.Call
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import okhttp3.Response
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -91,8 +90,7 @@ internal class RpcLongPoll(
     private suspend fun openRpcStream(): Opened {
         var lastError: Exception = IOException("RPC connection failed")
         for (attempt in 1..LoungeConstants.RPC_MAX_RETRIES) {
-            val request = Request.Builder().url(endpoints.bind + "?" + bind.toQueryString(BindType.RPC))
-                .header("User-Agent", LoungeConstants.USER_AGENT).get().build()
+            val request = loungeRequest(endpoints.bind + "?" + bind.toQueryString(BindType.RPC)).get().build()
             val call = rpcClient.newCall(request)
             val started = System.nanoTime()
             try {

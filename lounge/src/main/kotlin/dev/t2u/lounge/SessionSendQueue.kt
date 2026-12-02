@@ -260,8 +260,7 @@ internal class SessionSendQueue(
         val url = endpoints.bind + "?" + bind.toQueryString(BindType.SEND_MESSAGE, aid)
         val pairs = sendMessagePostData(task.messages, ofs)
         log.tx(task.messages)
-        val request = Request.Builder().url(url).header("User-Agent", LoungeConstants.USER_AGENT)
-            .post(formEncode(pairs).toRequestBody(formType)).build()
+        val request = loungeRequest(url).post(formEncode(pairs).toRequestBody(formType)).build()
         execute(request).use { checkOk(it, request) }
         // only an accepted POST moves the offset: one whose answer was lost is sent again with the same one
         ofs += task.messages.size
