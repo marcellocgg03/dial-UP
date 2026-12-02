@@ -119,12 +119,7 @@ class Playlist {
 
         val listId = payload["listId"]
         if (!listId.isTruthy()) {
-            id = null
-            current = null
-            nextVideo = null
-            previousVideo = null
-            videoIds = emptyList()
-            emit("playlistCleared")
+            clearQueue()
             return
         }
         val playlistId = listId.text()
@@ -132,37 +127,51 @@ class Playlist {
         val rawIds = payload["videoIds"]
         videoIds = if (rawIds.isTruthy()) rawIds.text().split(',') else emptyList()
 
-        if (name == "setPlaylist") {
-            val currentIndex = payload["currentIndex"]
-            val videoId = payload["videoId"]
-            current = if (currentIndex.isTruthy() && videoId.isTruthy()) {
-                Video(
-                    id = videoId.text(),
-                    client = client,
-                    context = VideoContext(
-                        playlistId = playlistId,
-                        index = parseInt(currentIndex),
-                        ctt = payload["ctt"].takeIf { it.isTruthy() }?.text(),
-                        params = payload["params"].takeIf { it.isTruthy() }?.text(),
-                    ),
-                )
-            } else {
-                null
-            }
-        } else {
-            current?.let { cur ->
-                val index = videoIds.indexOf(cur.id)
-                current = if (index >= 0) {
-                    val params = payload["params"].takeIf { it.isTruthy() }?.text()
-                    cur.copy(context = (cur.context ?: VideoContext()).copy(playlistId = playlistId, index = index, params = params))
-                } else {
-                    null
-                }
-            }
-        }
+        if (name == "setPlaylist") applySet(payload, client, playlistId) else applyUpdate(payload, playlistId)
 
         refreshPreviousNext()
         emitPlaylistEvent(name, payload["eventDetails"])
+    }
+
+    /** A message without listId: the queue is emptied (not reset, the refresh and autoplay stay as they are). */
+    private fun clearQueue() {
+        id = null
+        current = null
+        nextVideo = null
+        previousVideo = null
+        videoIds = emptyList()
+        emit("playlistCleared")
+    }
+
+    private fun applySet(payload: JsonObject, client: Client?, playlistId: String) {
+        val currentIndex = payload["currentIndex"]
+        val videoId = payload["videoId"]
+        current = if (currentIndex.isTruthy() && videoId.isTruthy()) {
+            Video(
+                id = videoId.text(),
+                client = client,
+                context = VideoContext(
+                    playlistId = playlistId,
+                    index = parseInt(currentIndex),
+                    ctt = payload["ctt"].takeIf { it.isTruthy() }?.text(),
+                    params = payload["params"].takeIf { it.isTruthy() }?.text(),
+                ),
+            )
+        } else {
+            null
+        }
+    }
+
+    private fun applyUpdate(payload: JsonObject, playlistId: String) {
+        current?.let { cur ->
+            val index = videoIds.indexOf(cur.id)
+            current = if (index >= 0) {
+                val params = payload["params"].takeIf { it.isTruthy() }?.text()
+                cur.copy(context = (cur.context ?: VideoContext()).copy(playlistId = playlistId, index = index, params = params))
+            } else {
+                null
+            }
+        }
     }
 
     /**
