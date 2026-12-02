@@ -3,6 +3,7 @@ package dev.dialup.app
 // Guards for the places where a failure must be logged and survived instead of ending the casting.
 // Pure Kotlin (no android imports) so it is tested on the JVM. GPL-3.0-only.
 
+import dev.t2u.upnp.rethrowIfCancellation
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -35,15 +36,31 @@ suspend fun runGuarded(where: String, report: (String, Throwable) -> Unit, block
     try {
         block()
         return true
-    } catch (e: CancellationException) {
-        throw e
     } catch (t: Throwable) {
+        t.rethrowIfCancellation()
         try {
             report(where, t)
         } catch (_: Throwable) {
             // dropped on purpose
         }
         return false
+    }
+}
+
+/**
+ * Launches [block]; a failure that is an [Exception] goes to [report] under [where] and the job ends normally. Cancellation
+ * goes on and is not reported; an Error is not caught, so it reaches the scope's handler.
+ */
+fun CoroutineScope.launchReporting(
+    where: String,
+    report: (String, Throwable) -> Unit = { w, t -> Failures.report(w, t) },
+    block: suspend CoroutineScope.() -> Unit,
+): Job = launch {
+    try {
+        block()
+    } catch (e: Exception) {
+        e.rethrowIfCancellation()
+        report(where, e)
     }
 }
 
