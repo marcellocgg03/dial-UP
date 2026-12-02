@@ -21,7 +21,7 @@ import dev.t2u.renderer.SpeakerAction
 import dev.t2u.renderer.SpeakerUi
 import dev.t2u.renderer.parseManualIp
 import dev.t2u.renderer.perform
-import kotlinx.coroutines.CancellationException
+import dev.t2u.upnp.rethrowIfCancellation
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -128,21 +128,15 @@ class AppModel private constructor(context: Context) {
      * the registry reads the same process-level store at the next start). Fire-and-forget: a failure is dropped, a tap must never
      * crash the app.
      */
-    fun hide(speaker: SpeakerUi): Job = scope.launch {
-        try {
-            val bridge = cast.value?.currentBridge()
-            if (bridge == null || !bridge.hide(speaker.udn)) {
-                SpeakerStores.of(appContext).hidden.add(HiddenSpeaker(speaker.udn, speaker.name, speaker.address))
-            }
-            // a hidden card loses its pin
-            if (SpeakerStores.of(appContext).pinned.remove(speaker.udn)) {
-                ServiceHub.service?.evidence?.event("unpinned", mapOf("udn" to speaker.udn, "source" to "hide"))
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Failures.report("speaker:hide", e)
-            // the speaker simply stays where it is
+    fun hide(speaker: SpeakerUi): Job = scope.launchReporting("speaker:hide") {
+        // if it fails, the speaker simply stays where it is
+        val bridge = cast.value?.currentBridge()
+        if (bridge == null || !bridge.hide(speaker.udn)) {
+            SpeakerStores.of(appContext).hidden.add(HiddenSpeaker(speaker.udn, speaker.name, speaker.address))
+        }
+        // a hidden card loses its pin
+        if (SpeakerStores.of(appContext).pinned.remove(speaker.udn)) {
+            ServiceHub.service?.evidence?.event("unpinned", mapOf("udn" to speaker.udn, "source" to "hide"))
         }
     }
 
@@ -150,15 +144,9 @@ class AppModel private constructor(context: Context) {
      * One SSDP search through the running bridge, at once ([trigger] says who asked: `ui` or `foreground`). With no
      * bridge nothing happens. Fire-and-forget: a failure is dropped, a tap must never crash the app.
      */
-    fun refreshRenderers(trigger: String): Job = scope.launch {
-        try {
-            cast.value?.currentBridge()?.searchNow(trigger)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Failures.report("speaker:refresh", e)
-            // the list simply waits for the next periodic search
-        }
+    fun refreshRenderers(trigger: String): Job = scope.launchReporting("speaker:refresh") {
+        // if it fails, the list simply waits for the next periodic search
+        cast.value?.currentBridge()?.searchNow(trigger)
     }
 
     /**
@@ -166,15 +154,9 @@ class AppModel private constructor(context: Context) {
      * search spinner). Forgetting a renderer ends its cast, so the screen asks first while anything is cast to. Fire-and-forget
      * like [refreshRenderers].
      */
-    fun rediscoverRenderers(): Job = scope.launch {
-        try {
-            cast.value?.currentBridge()?.rediscover("ui")
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Failures.report("speaker:rediscover", e)
-            // the list simply waits for the next periodic search
-        }
+    fun rediscoverRenderers(): Job = scope.launchReporting("speaker:rediscover") {
+        // if it fails, the list simply waits for the next periodic search
+        cast.value?.currentBridge()?.rediscover("ui")
     }
 
     private val foregroundThrottle = SearchThrottle({ SystemClock.elapsedRealtime() }, FOREGROUND_SEARCH_GAP_MS)
@@ -193,16 +175,10 @@ class AppModel private constructor(context: Context) {
      * Restore. Through the running bridge when there is one, which also searches for the speaker at once; with the
      * bridge off straight on the store, and the bridge's next start finds the speaker. Fire-and-forget.
      */
-    fun unhide(udn: String): Job = scope.launch {
-        try {
-            val bridge = cast.value?.currentBridge()
-            if (bridge == null || !bridge.unhide(udn)) SpeakerStores.of(appContext).hidden.remove(udn)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Failures.report("speaker:unhide", e)
-            // the speaker stays hidden
-        }
+    fun unhide(udn: String): Job = scope.launchReporting("speaker:unhide") {
+        // if it fails, the speaker stays hidden
+        val bridge = cast.value?.currentBridge()
+        if (bridge == null || !bridge.unhide(udn)) SpeakerStores.of(appContext).hidden.remove(udn)
     }
 
     /** The pinned speakers, in the order they were pinned; the store lives with the process, so the list is right with the bridge off too. */
@@ -212,16 +188,10 @@ class AppModel private constructor(context: Context) {
      * Pins [speaker] to the top of the list (with [pin] false, unpins it). The name and address are kept so the card can be
      * drawn greyed while the bridge is off. Fire-and-forget: a failure leaves the pin as it was.
      */
-    fun setPinned(speaker: SpeakerUi, pin: Boolean): Job = scope.launch {
-        try {
-            val store = SpeakerStores.of(appContext).pinned
-            if (pin) store.add(PinnedSpeaker(speaker.udn, speaker.name, speaker.address)) else store.remove(speaker.udn)
-            ServiceHub.service?.evidence?.event(if (pin) "pinned" else "unpinned", mapOf("udn" to speaker.udn, "source" to "menu"))
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Failures.report("speaker:pin", e)
-        }
+    fun setPinned(speaker: SpeakerUi, pin: Boolean): Job = scope.launchReporting("speaker:pin") {
+        val store = SpeakerStores.of(appContext).pinned
+        if (pin) store.add(PinnedSpeaker(speaker.udn, speaker.name, speaker.address)) else store.remove(speaker.udn)
+        ServiceHub.service?.evidence?.event(if (pin) "pinned" else "unpinned", mapOf("udn" to speaker.udn, "source" to "menu"))
     }
 
     /** The speakers added by address; the store lives with the process, so the list is right while the bridge is off too. */
@@ -233,20 +203,14 @@ class AppModel private constructor(context: Context) {
      * with the bridge off, or when the bridge does not know it, straight on the store. The UDN also leaves the hidden and name
      * stores so nothing of the renderer stays behind. Fire-and-forget: a failure leaves the renderer listed.
      */
-    fun deleteManual(udn: String): Job = scope.launch {
-        try {
-            val bridge = cast.value?.currentBridge()
-            val stores = SpeakerStores.of(appContext)
-            if (bridge == null || !bridge.removeManual(udn)) stores.manual.remove(udn)
-            stores.hidden.remove(udn)
-            stores.names.remove(udn)
-            if (stores.pinned.remove(udn)) ServiceHub.service?.evidence?.event("unpinned", mapOf("udn" to udn, "source" to "delete"))
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Failures.report("speaker:delete-manual", e)
-            // the renderer stays listed
-        }
+    fun deleteManual(udn: String): Job = scope.launchReporting("speaker:delete-manual") {
+        // if it fails, the renderer stays listed
+        val bridge = cast.value?.currentBridge()
+        val stores = SpeakerStores.of(appContext)
+        if (bridge == null || !bridge.removeManual(udn)) stores.manual.remove(udn)
+        stores.hidden.remove(udn)
+        stores.names.remove(udn)
+        if (stores.pinned.remove(udn)) ServiceHub.service?.evidence?.event("unpinned", mapOf("udn" to udn, "source" to "delete"))
     }
 
     /**
@@ -261,18 +225,12 @@ class AppModel private constructor(context: Context) {
      * not cut). The caller passes [live] only with nothing cast; with a cast the old name stays until the bridge restarts, so
      * DialUP and YouTube never show different names. An unusable name changes nothing. Fire-and-forget.
      */
-    fun rename(udn: String, name: String?, live: Boolean = false): Job = scope.launch {
-        try {
-            val bridge = if (live) cast.value?.currentBridge() else null
-            if (bridge == null || !bridge.rename(udn, name)) {
-                val store = SpeakerStores.of(appContext).names
-                if (name == null) store.remove(udn) else store.set(udn, name)
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Failures.report("speaker:rename", e)
-            // the renderer keeps its name
+    fun rename(udn: String, name: String?, live: Boolean = false): Job = scope.launchReporting("speaker:rename") {
+        // if it fails, the renderer keeps its name
+        val bridge = if (live) cast.value?.currentBridge() else null
+        if (bridge == null || !bridge.rename(udn, name)) {
+            val store = SpeakerStores.of(appContext).names
+            if (name == null) store.remove(udn) else store.set(udn, name)
         }
     }
 
@@ -288,9 +246,8 @@ class AppModel private constructor(context: Context) {
         val bridge = cast.value?.currentBridge() ?: return ManualAddResult.NotUsable("The bridge is not running")
         return try {
             withContext(Dispatchers.Default) { bridge.addManual(ip) }
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
+            e.rethrowIfCancellation()
             Failures.report("speaker:add-manual", e)
             ManualAddResult.NotUsable("Could not add the renderer: ${e.javaClass.simpleName}")
         }
@@ -305,9 +262,8 @@ class AppModel private constructor(context: Context) {
         val bridge = cast.value?.currentBridge() ?: return emptyList()
         return try {
             withContext(Dispatchers.Default) { bridge.pairingCodes(udn) }
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
+            e.rethrowIfCancellation()
             Failures.report("speaker:pairing-codes", e)
             emptyList()
         }
@@ -327,9 +283,8 @@ class AppModel private constructor(context: Context) {
             withContext(Dispatchers.Default) {
                 withTimeoutOrNull(CONTROL_TIMEOUT_MS) { cast.value?.currentBridge()?.renderer(udn)?.perform(action) } ?: false
             }
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
+            e.rethrowIfCancellation()
             Failures.report("speaker:control", e)
             false
         }

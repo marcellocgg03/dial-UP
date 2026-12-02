@@ -4,7 +4,7 @@ package dev.dialup.app.model
 
 import dev.t2u.media.YtDlpCheck
 import dev.t2u.media.YtDlpUpdateOutcome
-import kotlinx.coroutines.CancellationException
+import dev.t2u.upnp.rethrowIfCancellation
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -51,9 +51,8 @@ internal class YtDlpUpdateController(
                     casting -> failed(CHECK_FAILED_STATUS, "could not check for a newer yt-dlp")
                     else -> runUpdate { bridge.updateNow() }
                 }
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: Exception) {
+                e.rethrowIfCancellation()
                 failed("ERROR", e.javaClass.simpleName)
             }
             if (outcome != null) {
@@ -78,9 +77,8 @@ internal class YtDlpUpdateController(
         scope.launch {
             val outcome = try {
                 runUpdate { bridge.updateStoppingBridge() }
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: Exception) {
+                e.rethrowIfCancellation()
                 failed("ERROR", e.javaClass.simpleName)
             }
             ui.update { it.copy(update = UpdateUi.Done(outcome, restartedBridge = true)) }

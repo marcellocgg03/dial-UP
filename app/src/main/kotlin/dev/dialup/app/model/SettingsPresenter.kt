@@ -9,8 +9,8 @@ import dev.dialup.app.ThemeMode
 import dev.t2u.dial.DialAccessMode
 import dev.t2u.media.YTDLP_CHANNELS
 import dev.t2u.renderer.cleanDisplayName
+import dev.t2u.upnp.rethrowIfCancellation
 import dev.dialup.app.SETTINGS_OUTPUT_FORMATS
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -105,9 +105,8 @@ class SettingsPresenter(
             val version = bridge.ytdlpVersion()
             ui.update { it.copy(cacheUsage = info ?: it.cacheUsage, ytdlpVersion = version ?: it.ytdlpVersion) }
             return info != null && version != null
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
+            e.rethrowIfCancellation()
             // keep what the screen shows; the next refresh tries again
             return false
         }
@@ -127,9 +126,8 @@ class SettingsPresenter(
                 try {
                     val info = bridge.cacheInfo()
                     ui.update { it.copy(cacheUsage = info ?: it.cacheUsage) }
-                } catch (e: CancellationException) {
-                    throw e
                 } catch (e: Exception) {
+                    e.rethrowIfCancellation()
                     // keep what the screen shows; the next poll tries again
                 }
             }
@@ -153,9 +151,8 @@ class SettingsPresenter(
     private suspend fun readVersion() {
         val version = try {
             bridge.ytdlpVersion()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            e.rethrowIfCancellation()
             null
         }
         if (version != null) ui.update { it.copy(ytdlpVersion = version) }
@@ -177,9 +174,8 @@ class SettingsPresenter(
                     AutoRestart.SHOW_CARD -> restart.showUntilCastEnds()
                     AutoRestart.NONE -> Unit
                 }
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: Exception) {
+                e.rethrowIfCancellation()
                 Failures.report("settings:auto-restart", e)
                 // nothing is applied; the author's own restart card still works
             }
@@ -320,9 +316,8 @@ class SettingsPresenter(
             try {
                 val n = bridge.clearCache()
                 if (n != null) ui.update { it.copy(message = clearedMessage(n)) }
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: Exception) {
+                e.rethrowIfCancellation()
                 // one line naming the action and the exception class: no stack trace, no path
                 ui.update { it.copy(message = "Could not clear the cache (${e.javaClass.simpleName})") }
             }
@@ -336,9 +331,8 @@ class SettingsPresenter(
             try {
                 val done = bridge.clearLog()
                 ui.update { it.copy(logMessage = if (done) LOG_CLEARED else "Could not clear the log") }
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: Exception) {
+                e.rethrowIfCancellation()
                 // one line naming the action and the exception class: no stack trace, no path
                 ui.update { it.copy(logMessage = "Could not clear the log (${e.javaClass.simpleName})") }
             }

@@ -9,7 +9,7 @@ import dev.t2u.renderer.pinnedSpeakerCard
 import dev.t2u.renderer.SpeakerAction
 import dev.t2u.renderer.SpeakerUi
 import dev.t2u.renderer.savedSpeakerCards
-import kotlinx.coroutines.CancellationException
+import dev.t2u.upnp.rethrowIfCancellation
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -150,9 +150,8 @@ class SpeakersPresenter(
         scope.launch {
             try {
                 command(udn, action)
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: Exception) {
+                e.rethrowIfCancellation()
                 // a card tap never crashes the app; the speaker's own state shows what happened
             } finally {
                 _busy.update { it - udn }

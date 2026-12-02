@@ -3,7 +3,7 @@
 package dev.dialup.app.model
 
 import dev.dialup.app.Failures
-import kotlinx.coroutines.CancellationException
+import dev.t2u.upnp.rethrowIfCancellation
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
@@ -179,9 +179,8 @@ class AppUpdateModel(
     private val loaded: Deferred<Unit> = scope.async(loadContext) {
         val record = try {
             load()
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
+            e.rethrowIfCancellation()
             Failures.report("app-update:load-record", e)
             UpdateRecord() // unreadable: the same as no file, so the next check runs and writes a good one
         }
