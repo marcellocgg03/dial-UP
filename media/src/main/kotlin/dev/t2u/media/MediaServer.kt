@@ -39,10 +39,7 @@ import java.net.ServerSocket
 import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -113,54 +110,19 @@ class MediaServer(
     /** Token to the release of the cache pin a file token holds from registration. Each release is one-shot. */
     private val tokenPins = ConcurrentHashMap<String, () -> Unit>()
 
-    /** Permits for ffmpeg processes the server starts for GETs; a GET that finds none left is answered 503 with Retry-After. */
-    private val ffmpegSlots = Semaphore(maxConcurrentFfmpeg)
-    private val ffmpegRejected = AtomicLong()
-    private val ffmpegRejectedPerToken = AtomicLong()
-
-    /** Processes running now per token; an entry is removed when its count reaches zero. Guarded by itself. */
-    private val tokenSlots = HashMap<String, Int>()
+    private val ffmpegSlots = FfmpegSlots(maxConcurrentFfmpeg, maxFfmpegPerToken)
 
     /** ffmpeg processes the server holds a permit for now (live pipes, range fills, buffered runs). */
-    fun ffmpegInUse(): Int = maxConcurrentFfmpeg - ffmpegSlots.availablePermits()
+    fun ffmpegInUse(): Int = ffmpegSlots.inUse()
 
     /** GETs answered 503 because the server was at a limit (the global one or the per-token one), since the server was created. */
-    fun ffmpegRejectedCount(): Long = ffmpegRejected.get()
+    fun ffmpegRejectedCount(): Long = ffmpegSlots.rejectedCount()
 
     /** The part of [ffmpegRejectedCount] that was refused because its own token already had [MAX_FFMPEG_PER_TOKEN] processes. */
-    fun ffmpegRejectedPerTokenCount(): Long = ffmpegRejectedPerToken.get()
+    fun ffmpegRejectedPerTokenCount(): Long = ffmpegSlots.rejectedPerTokenCount()
 
     /** How many tokens have a process running now (for tests: the map must not keep finished tokens). */
-    fun ffmpegTokensTracked(): Int = synchronized(tokenSlots) { tokenSlots.size }
-
-    /**
-     * One ffmpeg slot: a global permit and a place under [token]'s cap. Null, with nothing taken, when either limit is
-     * reached; [busy] then says which one when it is given. Never blocks.
-     */
-    private fun takeSlot(token: String, busy: Outcome?): Permit? = synchronized(tokenSlots) {
-        val running = tokenSlots[token] ?: 0
-        if (running >= maxFfmpegPerToken) {
-            busy?.perTokenBusy = true
-            return null
-        }
-        if (!ffmpegSlots.tryAcquire()) return null
-        tokenSlots[token] = running + 1
-        Permit(token)
-    }
-
-    /** One taken slot; [release] gives it back once, whoever calls it first (the early hand-back or the final cleanup). */
-    private inner class Permit(private val token: String) {
-        private val held = AtomicBoolean(true)
-
-        fun release() {
-            if (!held.getAndSet(false)) return
-            synchronized(tokenSlots) {
-                val left = (tokenSlots[token] ?: 1) - 1
-                if (left <= 0) tokenSlots.remove(token) else tokenSlots[token] = left
-            }
-            ffmpegSlots.release()
-        }
-    }
+    fun ffmpegTokensTracked(): Int = ffmpegSlots.tokensTracked()
 
     private val directRelay = DirectRelay(resolver, upstream)
 
@@ -707,7 +669,10 @@ class MediaServer(
         if (call.request.httpVersion == "HTTP/1.0" && dir != null) {
             // The permit is for ffmpeg: serveBuffered hands it back as soon as the process is done, before the file is sent,
             // so a slow client reading the finished file does not hold one.
-            val permit = takeSlot(token, out) ?: return respondBusy(call, out)
+            val permit = when (val taken = ffmpegSlots.take(token)) {
+                is FfmpegSlots.Take.Granted -> taken.permit
+                is FfmpegSlots.Take.Busy -> return respondBusy(call, out, taken.perToken)
+            }
             try {
                 serveBuffered(call, entry, attempts, l, tail, dir, out, permit, onRecovering)
             } finally {
@@ -717,7 +682,10 @@ class MediaServer(
         }
         val cache = if (src is StreamSource.VideoPipe) rangeCache else null
         if (cache != null && serveFromRangeCache(call, entry, cache, token, attempts, l, tail, out)) return
-        val permit = takeSlot(token, out) ?: return respondBusy(call, out)
+        val permit = when (val taken = ffmpegSlots.take(token)) {
+            is FfmpegSlots.Take.Granted -> taken.permit
+            is FfmpegSlots.Take.Busy -> return respondBusy(call, out, taken.perToken)
+        }
         try {
             serveLive(call, entry, cache, token, attempts, l, tail, out, onRecovering)
         } finally {
@@ -726,12 +694,15 @@ class MediaServer(
     }
 
     /** A limit is reached (every permit, or the token's own): 503 with Retry-After, nothing started. */
-    private suspend fun respondBusy(call: ApplicationCall, out: Outcome) {
-        ffmpegRejected.incrementAndGet()
-        if (out.perTokenBusy) ffmpegRejectedPerToken.incrementAndGet()
+    private suspend fun respondBusy(call: ApplicationCall, out: Outcome, perToken: Boolean) {
+        ffmpegSlots.refused(perToken)
         out.status = 503
         out.busy = true
-        out.note = if (out.perTokenBusy) "too many ffmpeg processes for this stream ($maxFfmpegPerToken)" else "too many ffmpeg processes ($maxConcurrentFfmpeg)"
+        out.note = if (perToken) {
+            "too many ffmpeg processes for this stream ($maxFfmpegPerToken)"
+        } else {
+            "too many ffmpeg processes ($maxConcurrentFfmpeg)"
+        }
         call.response.header(HttpHeaders.RetryAfter, RETRY_AFTER_SECONDS.toString())
         call.respond(HttpStatusCode.ServiceUnavailable)
     }
@@ -897,7 +868,7 @@ class MediaServer(
         out: Outcome,
     ): CachedStream? {
         // no permit: no fill; the live path that follows then answers 503
-        val permit = takeSlot(token, null) ?: return null
+        val permit = (ffmpegSlots.take(token) as? FfmpegSlots.Take.Granted)?.permit ?: return null
         try {
             return coldFillHoldingSlot(cache, token, attempts, l, outputArgs, out)
         } finally {
@@ -979,7 +950,7 @@ class MediaServer(
         outputArgs: List<String>,
         dir: File,
         out: Outcome,
-        permit: Permit,
+        permit: FfmpegSlots.Permit,
         onRecovering: ((Boolean) -> Unit)?,
     ) {
         val tmp = withContext(Dispatchers.IO) {
