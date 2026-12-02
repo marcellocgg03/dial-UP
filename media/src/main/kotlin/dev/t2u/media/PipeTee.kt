@@ -152,9 +152,8 @@ internal class PipeTee(
                             }
                             watchdog.cancel()
                         }
-                    } catch (e: CancellationException) {
-                        throw e
                     } catch (e: Throwable) {
+                        e.rethrowIfCancellation()
                         // a write failure is the client hanging up; the finally below kills ffmpeg
                         out.note = "client closed: ${e.javaClass.simpleName}"
                     } finally {

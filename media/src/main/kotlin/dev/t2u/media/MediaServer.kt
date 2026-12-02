@@ -600,9 +600,8 @@ class MediaServer(
             // exception text, which could carry a URL. FileBuilder coalesces per key and the wait is bounded.
             val rebuilt = try {
                 withTimeoutOrNull(prepareTimeoutMs) { rebuild() }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                e.rethrowIfCancellation()
                 null
             }
             if (rebuilt == null || !rebuilt.exists()) {
@@ -858,9 +857,8 @@ class MediaServer(
             try {
                 val input = try {
                     attempt.input()
-                } catch (e: CancellationException) {
-                    throw e
                 } catch (e: Exception) {
+                    e.rethrowIfCancellation()
                     failures += failureLine(attempt.name, e.message ?: e.javaClass.simpleName, attempts.size > 1)
                     continue
                 }
@@ -924,9 +922,8 @@ class MediaServer(
                 try {
                     val input = try {
                         attempt.input()
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
+                    } catch (e: Exception) {
+                        e.rethrowIfCancellation()
                         continue // the live path that follows a failed fill records the failure
                     }
                     if (!currentCoroutineContext().isActive) return null
@@ -999,9 +996,8 @@ class MediaServer(
                 try {
                     val input = try {
                         attempt.input()
-                    } catch (e: CancellationException) {
-                        throw e
                     } catch (e: Exception) {
+                        e.rethrowIfCancellation()
                         failures += failureLine(attempt.name, e.message ?: e.javaClass.simpleName, attempts.size > 1)
                         continue
                     }

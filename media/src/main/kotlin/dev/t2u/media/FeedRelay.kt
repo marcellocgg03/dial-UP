@@ -9,7 +9,6 @@ import io.ktor.server.response.header
 import io.ktor.server.response.respond
 import io.ktor.utils.io.ByteWriteChannel
 import io.ktor.utils.io.writeFully
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -168,9 +167,8 @@ internal class FeedRelay(
                                 try {
                                     channel.writeFully(buf, 0, n)
                                     channel.flush()
-                                } catch (e: CancellationException) {
-                                    throw e
                                 } catch (e: Throwable) {
+                                    e.rethrowIfCancellation()
                                     out.note = "client closed: ${e.javaClass.simpleName}"
                                     break
                                 }
@@ -180,9 +178,8 @@ internal class FeedRelay(
                     }
                 },
             )
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
+            e.rethrowIfCancellation()
             if (out.status != 0) {
                 out.note = failureLine("feed", "transfer ended: ${e.message ?: e.javaClass.simpleName}", false)
                 throw e

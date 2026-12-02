@@ -9,7 +9,6 @@ import io.ktor.server.response.header
 import io.ktor.server.response.respond
 import io.ktor.utils.io.ByteWriteChannel
 import io.ktor.utils.io.writeFully
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -87,9 +86,8 @@ internal class DirectRelay(
         if (state.scans.incrementAndGet() > READ_AHEAD_AFTER_SCANS && !state.disabled) {
             val window = try {
                 windowFor(id, token, state, span, out, r, up)
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: Exception) {
+                e.rethrowIfCancellation()
                 // Nothing was sent yet: the plain path below gives the speaker its answer.
                 state.disabled = true
                 out.note = "read-ahead off for this stream: ${e.javaClass.simpleName}"
@@ -141,9 +139,8 @@ internal class DirectRelay(
                 break
             }
             relayDirect(call, entry, resp, head, out, timing, startedNanos)
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
+            e.rethrowIfCancellation()
             if (out.status != 0) {
                 // The answer was already on its way: the transfer ended early. Say so and let the connection drop.
                 out.note = failureLine("direct", "transfer ended: ${e.message ?: e.javaClass.simpleName}", false)
@@ -352,9 +349,8 @@ internal class DirectRelay(
                                 try {
                                     channel.writeFully(buf, 0, n)
                                     channel.flush()
-                                } catch (e: CancellationException) {
-                                    throw e
                                 } catch (e: Throwable) {
+                                    e.rethrowIfCancellation()
                                     // the speaker hung up; serveDirect closes the upstream
                                     out.note = "client closed: ${e.javaClass.simpleName}"
                                     break
