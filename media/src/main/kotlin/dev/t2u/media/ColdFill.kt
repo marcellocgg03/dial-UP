@@ -60,6 +60,8 @@ internal class ColdFill(
                         return null // ffmpeg cannot be started: the live path that follows records it (ffmpegStartFailure) and answers
                     }
                     try {
+                        // Known and deferred to Phase 19 (see TODO.md): media WR-01, this time budget does not cover the attempt
+                        // inputs and the restarts of the ladder.
                         val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(pipeRanges.coldFillTimeoutMs)
                         while (true) {
                             val exited = withContext(Dispatchers.IO) { proc.waitFor(FILL_POLL_MS, TimeUnit.MILLISECONDS) }
@@ -82,6 +84,8 @@ internal class ColdFill(
                     } finally {
                         killAndWait(proc)
                     }
+                    // Known and deferred to Phase 19 (see TODO.md): media WR-03, a run whose input broke off can be registered
+                    // here as complete. It is the same known issue as above.
                     handedOver = true
                     return withContext(Dispatchers.IO) { cache.promote(token, part) }
                 } finally {
