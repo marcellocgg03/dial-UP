@@ -19,7 +19,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import dev.t2u.upnp.lanHttpClient
-import kotlinx.coroutines.CancellationException
+import dev.t2u.upnp.rethrowIfCancellation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
@@ -47,7 +47,7 @@ object ThumbnailLoader {
                 val bytes = fetch(url) ?: return@withContext null
                 decode(bytes)?.also { cache.put(url, it) }
             } catch (e: Exception) {
-                if (e is CancellationException) throw e
+                e.rethrowIfCancellation()
                 null
             }
         }

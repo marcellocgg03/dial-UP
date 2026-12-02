@@ -23,6 +23,7 @@ import dev.t2u.renderer.SpeakerUi
 import dev.t2u.upnp.EventSink
 import dev.t2u.upnp.ListenSpec
 import dev.t2u.upnp.lanHttpClient
+import dev.t2u.upnp.rethrowIfCancellation
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -313,9 +314,8 @@ class CastFeature : SpikeFeature, CastCountSource, NetworkStateSource {
             val started = System.nanoTime()
             try {
                 BridgeLifecycle.mutex.withLock { stopBridge(clearSpeakers = clear, stopSpeakers = !preserveSpeakerPlayback) }
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
             } catch (t: Throwable) {
+                t.rethrowIfCancellation()
                 runCatching { h?.evidence?.event("feature-error", featureErrorFields("stop-bridge", t)) }
             } finally {
                 // written before the token completes, so on the log each bridge-stop-done precedes the next start
@@ -383,9 +383,8 @@ class CastFeature : SpikeFeature, CastCountSource, NetworkStateSource {
     suspend fun housekeeping(trigger: String) {
         try {
             bridge?.housekeeping(trigger)
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
         } catch (t: Throwable) {
+            t.rethrowIfCancellation()
             host?.evidence?.event("feature-error", featureErrorFields("housekeeping", t))
         }
         // a yt-dlp update that came due while the timers stalled in Doze runs now; failures never reach the cast path

@@ -9,7 +9,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import kotlin.coroutines.cancellation.CancellationException
+import dev.t2u.upnp.rethrowIfCancellation
 
 /** The text of the notice that the bridge gave up after [attempts] failed starts or moves in a row. */
 internal fun bridgeDownText(attempts: Int): String {
@@ -48,9 +48,8 @@ internal class BridgeDownNotifier(private val context: Context) {
                 .build()
             val manager = NotificationManagerCompat.from(context)
             if (manager.areNotificationsEnabled()) manager.notify(ID, notification)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            e.rethrowIfCancellation()
             // a missing notification permission or a refused channel must never touch the bridge
         }
     }
@@ -59,9 +58,8 @@ internal class BridgeDownNotifier(private val context: Context) {
     fun cancel() {
         try {
             NotificationManagerCompat.from(context).cancel(ID)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            e.rethrowIfCancellation()
             // never touches the bridge
         }
     }

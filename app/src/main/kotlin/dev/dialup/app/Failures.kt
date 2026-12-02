@@ -3,6 +3,7 @@
 package dev.dialup.app
 
 import android.util.Log
+import dev.t2u.upnp.rethrowIfCancellation
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
@@ -22,7 +23,7 @@ object Failures {
      * end the caller.
      */
     fun report(where: String, t: Throwable, log: EvidenceLog? = EvidenceLog.current()) {
-        if (t is CancellationException) throw t
+        t.rethrowIfCancellation()
         try {
             if (log != null && !log.isClosed) {
                 log.event("feature-error", featureErrorFields(where, t))

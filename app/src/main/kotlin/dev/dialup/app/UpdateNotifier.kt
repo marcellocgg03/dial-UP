@@ -17,7 +17,7 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import dev.dialup.app.model.cardRelease
-import kotlinx.coroutines.CancellationException
+import dev.t2u.upnp.rethrowIfCancellation
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -78,9 +78,8 @@ class UpdateCheckJobService : JobService() {
         running = scope.launch {
             try {
                 withTimeoutOrNull(JOB_RUN_LIMIT_MS) { check() }
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: Throwable) {
+                e.rethrowIfCancellation()
                 Log.w(TAG, "run failed", e)
             } finally {
                 jobFinished(params, false)
