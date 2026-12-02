@@ -15,13 +15,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.longOrNull
 import okhttp3.OkHttpClient
 import java.io.IOException
 import java.security.SecureRandom
@@ -79,7 +75,7 @@ class Session(
 
     private val loungeHttp = LoungeHttp(http, log)
 
-    private class LoungeToken(val token: String, val refreshIntervalMs: Long?)
+    private val api = LoungeApi(loungeHttp, endpoints, bind, log, screenName)
 
     suspend fun begin() {
         if (status != SessionStatus.STOPPED) return
@@ -149,19 +145,19 @@ class Session(
      * A stored screen id is replaced only after the token service refused it with a 4xx; any other failure ends the attempt with the id kept.
      */
     private suspend fun establish(screenFromStore: Boolean) {
-        if (screenId == null) screenId = generateScreenId()
+        if (screenId == null) screenId = api.generateScreenId()
         val token = try {
-            getLoungeToken()
+            api.getLoungeToken(screenId)
         } catch (e: IOException) {
             if (!screenFromStore || !refusesStoredScreen(e)) throw e
             // the token service refused the stored screen id: use a fresh one once
-            screenId = generateScreenId()
-            getLoungeToken()
+            screenId = api.generateScreenId()
+            api.getLoungeToken(screenId)
         }
         bind.updateWithLoungeToken(token.token)
         registerSecrets()
         startRefreshTimer(token.refreshIntervalMs ?: LoungeConstants.TOKEN_REFRESH_FALLBACK_MS)
-        for (message in getInitSessionMessages()) {
+        for (message in api.getInitSessionMessages()) {
             if (message.name == "c" || message.name == "S") {
                 bind.updateWithMessage(message)
             } else if (message.name == "loungeStatus") {
@@ -272,48 +268,14 @@ class Session(
     // ---- pairing code
 
     /** Registers a TV pairing code with this screen (Session.js registerPairingCode). Never logs the code. */
-    suspend fun registerPairingCode(code: String) {
-        val screen = screenId ?: throw IncompleteLoungeDataException("Missing data required to register pairing code", listOf("screenId"))
-        log.addSecret(code)
-        val request = loungeHttp.postForm(
-            endpoints.registerPairingCode,
-            listOf(
-                "access_type" to "permanent",
-                "app" to LoungeConstants.SCREEN_APP,
-                "pairing_code" to code,
-                "screen_id" to screen,
-                "screen_name" to screenName,
-                "device_id" to bind.id,
-            ),
-        )
-        loungeHttp.execute(request).use { checkOk(it, request) }
-    }
+    suspend fun registerPairingCode(code: String) = api.registerPairingCode(screenId, code)
 
     /**
      * Asks the lounge for the TV code that pairs a sender with this screen (the Link with TV code screen of the YouTube apps;
      * PairingCodeRequestService.js). The code is a secret until typed: it is registered with the log's scrubber and never
      * logged. Throws [IncompleteLoungeDataException] before the screen id or lounge token exists.
      */
-    suspend fun requestPairingCode(): String {
-        val screen = screenId ?: throw IncompleteLoungeDataException("Missing data required to request a pairing code", listOf("screenId"))
-        val token = bind.loungeToken() ?: throw IncompleteLoungeDataException("Missing data required to request a pairing code", listOf("loungeIdToken"))
-        val request = loungeHttp.postForm(
-            endpoints.getPairingCode,
-            listOf(
-                "access_type" to "permanent",
-                "app" to LoungeConstants.SCREEN_APP,
-                "lounge_token" to token,
-                "screen_id" to screen,
-                "screen_name" to screenName,
-                "device_id" to bind.id,
-            ),
-        )
-        val code = loungeHttp.fetchText(request).trim()
-        // a captive portal or an error page can answer 200: a code is short and has no markup or spaces
-        if (!PAIRING_CODE_SHAPE.matches(code)) throw IOException("get_pairing_code returned something that is not a code")
-        log.addSecret(code)
-        return code
-    }
+    suspend fun requestPairingCode(): String = api.requestPairingCode(screenId)
 
     // ---- sending
 
@@ -358,45 +320,6 @@ class Session(
     /** Discards a deferred send or its retry; an HTTP request already in flight cannot be recalled. */
     fun cancelDeferredSend(key: String) = sendQueue.cancelDeferredSend(key)
 
-    // ---- lounge HTTP
-
-    private suspend fun generateScreenId(): String {
-        val id = loungeHttp.fetchText(loungeRequest(endpoints.generateScreenId).build()).trim()
-        if (id.isEmpty()) throw IOException("generate_screen_id returned an empty body")
-        return id
-    }
-
-    private suspend fun getLoungeToken(): LoungeToken {
-        val id = checkNotNull(screenId) { "getLoungeToken called before a screen id exists" }
-        val text = loungeHttp.fetchText(loungeHttp.postForm(endpoints.getLoungeTokenBatch, listOf("screen_ids" to id)))
-        val screen = try {
-            checkNotNull(Json.parseToJsonElement(text).jsonObject["screens"]) { "no screens key" }.jsonArray[0].jsonObject
-        } catch (e: Exception) {
-            throw IOException("lounge token data error")
-        }
-        val token = (screen["loungeToken"] as? JsonPrimitive)?.contentOrNull
-        if (token.isNullOrEmpty()) throw IOException("lounge token data error")
-        val interval = (screen["refreshIntervalInMillis"] as? JsonPrimitive)?.longOrNull?.takeIf { it > 0 }
-        return LoungeToken(token, interval)
-    }
-
-    private suspend fun getInitSessionMessages(): List<IncomingMessage> {
-        val url = endpoints.bind + "?" + bind.toQueryString(BindType.INIT_SESSION)
-        val text = loungeHttp.fetchText(loungeHttp.postForm(url, listOf("count" to "0")))
-        val messages = ArrayList<IncomingMessage>()
-        lateinit var decoder: ChunkDecoder
-        decoder = ChunkDecoder(
-            onPayload = {
-                log.raw(it)
-                messages.addAll(decoder.parseMessages(it))
-            },
-            onGarbage = { log.problem("decode", it) },
-        )
-        decoder.feed(text)
-        log.rx(messages)
-        return messages
-    }
-
     /**
      * Updates the bind parameters (AID, SID, gsessionid) and hands the batch to the listener. A listener failure is
      * reported, never fatal.
@@ -432,5 +355,3 @@ class Session(
         log.addSecret(screenId)
     }
 }
-
-private val PAIRING_CODE_SHAPE = Regex("^[0-9A-Za-z-]{4,32}$")
