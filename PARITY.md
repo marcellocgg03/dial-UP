@@ -33,7 +33,7 @@ Status values: `planned` (later phase), `not ported`, `out of scope`.
 | `src/ports.js` | `renderer/Ports.kt` | ported |
 | `src/renderer.js` | `renderer/Renderer.kt`, `renderer/FormatChain.kt`, `renderer/FormatLearner.kt`, `renderer/PollLoop.kt`, `renderer/PrefetchCoordinator.kt`, `renderer/PrefetchBackoff.kt`, `renderer/SoapTransport.kt`, `renderer/Resync.kt`, `renderer/SpeakerState.kt`, `renderer/RendererRecords.kt`, `renderer/RendererConstants.kt`, `renderer/RendererDeps.kt`, `renderer/TrackFailures.kt`, `renderer/UpnpTime.kt`, `renderer/OkHttpUpstreamFetcher.kt` | ported (gapless and prefetch in Phase 4; split into these files in Phase 9, same behaviour; SponsorBlock and history are v2) |
 | `src/resolver.js` | `media/Resolver.kt`, `media/YtDlpSourceDownloader.kt`, `media/YtDlpUpdater.kt`, `media/YtDlpDue.kt`, `media/ResolveStats.kt` | ported |
-| `src/settings.js` | `app/Settings.kt`, `app/SettingsModel.kt`, `app/model/SettingsPresenter.kt`, `app/ui/SettingsTab.kt` | replaced by the Android Settings screen (Phase 7); the settings live in `settings.json`, not the Node status page |
+| `src/settings.js` | `app/Settings.kt`, `app/SettingsModel.kt`, `app/model/SettingsPresenter.kt`, `app/model/SettingsPorts.kt`, `app/model/SettingsUi.kt`, `app/model/YtDlpUpdateController.kt`, `app/ui/SettingsTab.kt` | replaced by the Android Settings screen (Phase 7); the settings live in `settings.json`, not the Node status page |
 | `src/soap.js` | `upnp/Soap.kt` | ported in plan 02-03 |
 | `src/sponsorblock.js` | none | not ported (v2 EXT-01) |
 | `src/ssdp.js` | `upnp/Ssdp.kt`, `upnp/SsdpMessage.kt` | ported |
