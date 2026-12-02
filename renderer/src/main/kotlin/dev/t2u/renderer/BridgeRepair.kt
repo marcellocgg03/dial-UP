@@ -14,7 +14,7 @@ import dev.t2u.upnp.Ssdp
 import dev.t2u.upnp.SsdpClientEvents
 import dev.t2u.upnp.SsdpDevice
 import dev.t2u.upnp.SsdpResponder
-import kotlinx.coroutines.CancellationException
+import dev.t2u.upnp.rethrowIfCancellation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -149,9 +149,8 @@ internal class BridgeRepair(private val host: BridgeRepairHost, private val deps
                 if (!sent) clientFailed = true
                 sent
             }
-        } catch (e: CancellationException) {
-            throw e
         } catch (t: Throwable) {
+            t.rethrowIfCancellation()
             failure("housekeeping-search", t)
             clientFailed = true
             false
@@ -167,9 +166,8 @@ internal class BridgeRepair(private val host: BridgeRepairHost, private val deps
         // speakers whose setup failed or whose receiver stopped itself: the timer may have slept through their time
         val retried = try {
             registry?.retryDue() ?: 0
-        } catch (e: CancellationException) {
-            throw e
         } catch (t: Throwable) {
+            t.rethrowIfCancellation()
             failure("housekeeping-retry", t)
             0
         }
@@ -271,9 +269,8 @@ internal class BridgeRepair(private val host: BridgeRepairHost, private val deps
             for (device in advertisedDevices.values) built.register(device)
             responder = built
             if (policy.announceAllowed()) withContext(Dispatchers.IO) { built.announce() }
-        } catch (e: CancellationException) {
-            throw e
         } catch (t: Throwable) {
+            t.rethrowIfCancellation()
             failure("repair:responder", t)
             error = t.javaClass.simpleName
             runCatching { fresh?.stop() }
@@ -321,9 +318,8 @@ internal class BridgeRepair(private val host: BridgeRepairHost, private val deps
             } else {
                 withContext(Dispatchers.IO) { fresh.stop() }
             }
-        } catch (e: CancellationException) {
-            throw e
         } catch (t: Throwable) {
+            t.rethrowIfCancellation()
             failure("repair:client", t)
             error = t.javaClass.simpleName
         }
@@ -352,9 +348,8 @@ internal class BridgeRepair(private val host: BridgeRepairHost, private val deps
         var error: String? = null
         try {
             withContext(Dispatchers.IO) { media.rebindHostSuspending(host) }
-        } catch (e: CancellationException) {
-            throw e
         } catch (t: Throwable) {
+            t.rethrowIfCancellation()
             failure("repair:media", t)
             error = t.javaClass.simpleName
         }
@@ -384,9 +379,8 @@ internal class BridgeRepair(private val host: BridgeRepairHost, private val deps
             var error: String? = null
             try {
                 receiver.rebindDial(host)
-            } catch (e: CancellationException) {
-                throw e
             } catch (t: Throwable) {
+                t.rethrowIfCancellation()
                 failure("repair:dial", t)
                 error = t.javaClass.simpleName
             }

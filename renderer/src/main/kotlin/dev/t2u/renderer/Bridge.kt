@@ -32,6 +32,8 @@ import dev.t2u.upnp.SsdpDevice
 import dev.t2u.upnp.SsdpEvents
 import dev.t2u.upnp.SsdpMessage
 import dev.t2u.upnp.SsdpResponder
+import dev.t2u.upnp.rethrowIfCancellation
+import dev.t2u.upnp.safeEvent
 import dev.t2u.upnp.sonosGroups
 import dev.t2u.upnp.udnFromUsn
 import kotlinx.coroutines.CancellationException
@@ -284,9 +286,8 @@ class Bridge(net: BridgeNetwork, private val deps: BridgeDeps) {
             windowScheduled = true
             window.start()
             return true
-        } catch (e: CancellationException) {
-            throw e
         } catch (t: Throwable) {
+            t.rethrowIfCancellation()
             failure("search:$trigger", t)
             return false
         } finally {
@@ -298,11 +299,8 @@ class Bridge(net: BridgeNetwork, private val deps: BridgeDeps) {
     fun renderer(udn: String): Renderer? = registry?.renderers().orEmpty().filterIsInstance<Renderer>().firstOrNull { it.udn == udn }
 
     private fun emit(kind: String, vararg fields: Pair<String, Any?>) {
-        try {
-            deps.events.event(kind, mapOf(*fields))
-        } catch (_: Exception) {
-            // an event sink must not break the bridge
-        }
+        // an event sink must not break the bridge
+        deps.events.safeEvent(kind, mapOf(*fields))
     }
 
     private fun failure(where: String, t: Throwable) {
@@ -312,9 +310,8 @@ class Bridge(net: BridgeNetwork, private val deps: BridgeDeps) {
     /** The cache cap in MiB now: the app's supplier when it answers, else config.json (a throwing supplier counts as none). */
     private fun cacheCapMb(base: Config): Int = try {
         deps.cacheMb?.invoke() ?: base.cacheMb
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: Throwable) {
+    } catch (e: Throwable) {
+        e.rethrowIfCancellation()
         base.cacheMb
     }
 
@@ -337,9 +334,8 @@ class Bridge(net: BridgeNetwork, private val deps: BridgeDeps) {
     /** Whether a cast that ends empties the speaker now: the app's supplier when it answers, else the fixed config flag. */
     private fun clearOnCastEndNow(): Boolean = try {
         deps.clearOnCastEnd?.invoke() ?: (effective ?: deps.config).clearOnCastEnd
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: Throwable) {
+    } catch (e: Throwable) {
+        e.rethrowIfCancellation()
         (effective ?: deps.config).clearOnCastEnd
     }
 
@@ -714,9 +710,8 @@ class Bridge(net: BridgeNetwork, private val deps: BridgeDeps) {
                 if (networkDown) continue
                 try {
                     applyGroups(reg)
-                } catch (e: CancellationException) {
-                    throw e
                 } catch (e: Exception) {
+                    e.rethrowIfCancellation()
                     failure("sonos groups", e)
                 }
             }
@@ -789,9 +784,8 @@ class Bridge(net: BridgeNetwork, private val deps: BridgeDeps) {
             handlerScope.launch {
                 try {
                     reg.onAlive(headers, src)
-                } catch (e: CancellationException) {
-                    throw e
                 } catch (e: Exception) {
+                    e.rethrowIfCancellation()
                     failure("alive handler", e)
                 }
             }
@@ -802,9 +796,8 @@ class Bridge(net: BridgeNetwork, private val deps: BridgeDeps) {
             handlerScope.launch {
                 try {
                     reg.onByebye(headers, src)
-                } catch (e: CancellationException) {
-                    throw e
                 } catch (e: Exception) {
+                    e.rethrowIfCancellation()
                     failure("byebye handler", e)
                 }
             }
@@ -993,9 +986,8 @@ class Bridge(net: BridgeNetwork, private val deps: BridgeDeps) {
                     ran
                 }
             }
-        } catch (e: CancellationException) {
-            throw e
         } catch (t: Throwable) {
+            t.rethrowIfCancellation()
             failure("housekeeping", t)
             false
         }
@@ -1038,9 +1030,8 @@ class Bridge(net: BridgeNetwork, private val deps: BridgeDeps) {
             val ms = (System.nanoTime() - t0) / 1_000_000
             emit("warmup", "ok" to true, "ms" to ms)
             ms
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
+            e.rethrowIfCancellation()
             val ms = (System.nanoTime() - t0) / 1_000_000
             emit("warmup", "ok" to false, "ms" to ms, "error" to e.javaClass.simpleName, "message" to e.message?.take(200))
             -1

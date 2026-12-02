@@ -9,6 +9,7 @@ import dev.t2u.upnp.RENDERER_ST
 import dev.t2u.upnp.Ssdp
 import dev.t2u.upnp.fetchDescription
 import dev.t2u.upnp.parseIpv4Literal
+import dev.t2u.upnp.rethrowIfCancellation
 import dev.t2u.upnp.udnFromUsn
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -125,9 +126,8 @@ internal class ManualSpeakerCoordinator(private val host: ManualSpeakerHost, pri
         try {
             withContext(Dispatchers.IO) { client.searchAt(InetSocketAddress(ip, deps.manualSsdpPort), RENDERER_ST, 1) }
             emit("manual-probe", "ip" to entry.ip, "result" to "Sent")
-        } catch (e: CancellationException) {
-            throw e
         } catch (t: Throwable) {
+            t.rethrowIfCancellation()
             failure("manual-probe", t)
         }
     }
@@ -246,9 +246,8 @@ internal class ManualSpeakerCoordinator(private val host: ManualSpeakerHost, pri
         replySources.remove(host)
         try {
             withContext(Dispatchers.IO) { client.searchAt(InetSocketAddress(ip, deps.manualSsdpPort), RENDERER_ST, 1) }
-        } catch (e: CancellationException) {
-            throw e
         } catch (t: Throwable) {
+            t.rethrowIfCancellation()
             failure("manual-add-search", t)
         }
         val startedAt = System.nanoTime()
@@ -343,9 +342,8 @@ internal class ManualSpeakerCoordinator(private val host: ManualSpeakerHost, pri
         udnFromUsn(headers["USN"])?.let { noteReply(host, it) }
         try {
             reg.onAlive(headers, InetSocketAddress(ip, port))
-        } catch (e: CancellationException) {
-            throw e
         } catch (t: Throwable) {
+            t.rethrowIfCancellation()
             failure(eventKind, t)
         }
     }
@@ -371,9 +369,8 @@ internal class ManualSpeakerCoordinator(private val host: ManualSpeakerHost, pri
         }
         val desc = try {
             fetchDescription(deps.http, url, MANUAL_LIVENESS_FETCH_MS, allowLoopback = deps.allowLoopbackSpeakers)
-        } catch (e: CancellationException) {
-            throw e
         } catch (t: Throwable) {
+            t.rethrowIfCancellation()
             emit("manual-probe", "ip" to entry.ip, "result" to t.javaClass.simpleName, "via" to "http")
             return false
         }
