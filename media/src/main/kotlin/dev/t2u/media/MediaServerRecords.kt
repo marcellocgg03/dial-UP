@@ -1,5 +1,6 @@
 package dev.t2u.media
 
+import io.ktor.server.application.ApplicationCall
 import java.util.concurrent.CopyOnWriteArrayList
 
 /** What one request did, filled in as the response is produced and reported in `finally`. */
@@ -26,6 +27,38 @@ internal class Outcome {
  * killed and waited for, or it never started one. It must be safe to call after an [input] that failed, and twice.
  */
 internal class PipeAttempt(val name: String, val input: suspend () -> List<String>, val release: () -> Unit = {})
+
+/** One pipe request as the ladders see it: the call, what it asks for, how to start ffmpeg, and the attempts to try in order. */
+internal class PipeRequest(
+    val call: ApplicationCall,
+    val entry: StreamEntry,
+    val token: String,
+    val out: Outcome,
+    val attempts: List<PipeAttempt>,
+    val launcher: PipeLauncher,
+    val tail: List<String>,
+) {
+    /** An attempt's failure as one line; it starts with the attempt's name when there is more than one attempt. */
+    fun failure(name: String, detail: String): String = failureLine(name, detail, attempts.size > 1)
+}
+
+/** What reading an attempt's input gave: the ffmpeg input args, or the text of why it failed. */
+internal sealed interface InputResult {
+    class Ready(val args: List<String>) : InputResult
+
+    class Failed(val message: String) : InputResult
+}
+
+/**
+ * Reads the attempt's input. A failure other than cancellation comes back as [InputResult.Failed]; cancellation goes on.
+ * It records nothing and never calls [PipeAttempt.release]: each ladder keeps its own policy for both.
+ */
+internal suspend fun PipeAttempt.openInput(): InputResult = try {
+    InputResult.Ready(input())
+} catch (e: Exception) {
+    e.rethrowIfCancellation()
+    InputResult.Failed(e.message ?: e.javaClass.simpleName)
+}
 
 private const val MAX_NOTE = 400
 

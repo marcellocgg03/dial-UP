@@ -662,6 +662,7 @@ class MediaServer(
             call.respond(HttpStatusCode.NotImplemented)
             return
         }
+        val req = PipeRequest(call, entry, token, out, attempts, l, tail)
         val onRecovering = (src as? StreamSource.VideoPipe)?.entry?.onRecovering
         // HTTP/1.0 clients cannot parse chunked framing and Ktor CIO answers them chunked:
         // give them a complete, length-delimited body instead.
@@ -674,20 +675,20 @@ class MediaServer(
                 is FfmpegSlots.Take.Busy -> return respondBusy(call, out, taken.perToken)
             }
             try {
-                serveBuffered(call, entry, attempts, l, tail, dir, out, permit, onRecovering)
+                serveBuffered(req, dir, permit, onRecovering)
             } finally {
                 permit.release()
             }
             return
         }
         val cache = if (src is StreamSource.VideoPipe) rangeCache else null
-        if (cache != null && serveFromRangeCache(call, entry, cache, token, attempts, l, tail, out)) return
+        if (cache != null && serveFromRangeCache(req, cache)) return
         val permit = when (val taken = ffmpegSlots.take(token)) {
             is FfmpegSlots.Take.Granted -> taken.permit
             is FfmpegSlots.Take.Busy -> return respondBusy(call, out, taken.perToken)
         }
         try {
-            serveLive(call, entry, cache, token, attempts, l, tail, out, onRecovering)
+            serveLive(req, cache, onRecovering)
         } finally {
             permit.release()
         }
@@ -733,30 +734,25 @@ class MediaServer(
      * resolved or launched; a token with no finished run may get one bounded fill. A header parseRange rejects falls
      * through to the live path. True when the call was answered.
      */
-    private suspend fun serveFromRangeCache(
-        call: ApplicationCall,
-        entry: StreamEntry,
-        cache: PipeRangeCache,
-        token: String,
-        attempts: List<PipeAttempt>,
-        l: PipeLauncher,
-        tail: List<String>,
-        out: Outcome,
-    ): Boolean {
+    private suspend fun serveFromRangeCache(req: PipeRequest, cache: PipeRangeCache): Boolean {
+        val call = req.call
+        val entry = req.entry
+        val token = req.token
+        val out = req.out
         val rangeHeader = call.request.headers[HttpHeaders.Range] ?: return false
         val cached = cache.lookup(token)
         if (cached != null && cached.file.exists() && parseRange(rangeHeader, cached.size) != null) {
             out.note = "range $rangeHeader of ${cached.size} bytes from the first run"
-            serveFile(call, entry, cached.file, false, out, "cached-range")
+            serveFile(call, entry, cached.file, head = false, out, "cached-range")
             return true
         }
         // No finished run for this token (the speaker hung up the first fetch, or this request overtook it).
         // A resume-type Range is worth one bounded fill into a temp file: then 206 with the true total.
         if (cached == null && isResumeRange(rangeHeader) && entry.format in COLD_FILL_FORMATS && !cache.isOversize(token)) {
-            val filled = coldFill(cache, token, attempts, l, tail, out)
+            val filled = coldFill(req, cache)
             if (filled != null) {
                 out.note = "range $rangeHeader of ${filled.size} bytes from a bounded fill"
-                serveFile(call, entry, filled.file, false, out, "range-fill")
+                serveFile(call, entry, filled.file, head = false, out, "range-fill")
                 return true
             }
         }
@@ -764,22 +760,12 @@ class MediaServer(
     }
 
     /** The attempt ladder for a live GET: the first attempt that produces a byte answers; 502 with every failure otherwise. */
-    private suspend fun serveLive(
-        call: ApplicationCall,
-        entry: StreamEntry,
-        cache: PipeRangeCache?,
-        token: String,
-        attempts: List<PipeAttempt>,
-        l: PipeLauncher,
-        tail: List<String>,
-        out: Outcome,
-        onRecovering: ((Boolean) -> Unit)? = null,
-    ) {
-        val pipeTee = PipeTee(l, pipeStallTimeoutMs, minOf(5_000L, pipeStallTimeoutMs / 4).coerceAtLeast(10L))
+    private suspend fun serveLive(req: PipeRequest, cache: PipeRangeCache?, onRecovering: ((Boolean) -> Unit)? = null) {
+        val pipeTee = PipeTee(req.launcher, pipeStallTimeoutMs, minOf(5_000L, pipeStallTimeoutMs / 4).coerceAtLeast(10L))
         val failures = mutableListOf<String>()
         val setRecovering = recoveringSignal(onRecovering)
         try {
-            runLadder(call, entry, cache, token, attempts, tail, out, pipeTee, failures, setRecovering)
+            runLadder(req, cache, pipeTee, failures, setRecovering)
         } finally {
             setRecovering(false)
         }
@@ -809,42 +795,39 @@ class MediaServer(
     }
 
     private suspend fun runLadder(
-        call: ApplicationCall,
-        entry: StreamEntry,
+        req: PipeRequest,
         cache: PipeRangeCache?,
-        token: String,
-        attempts: List<PipeAttempt>,
-        tail: List<String>,
-        out: Outcome,
         pipeTee: PipeTee,
         failures: MutableList<String>,
         setRecovering: (Boolean) -> Unit,
     ) {
-        for ((index, attempt) in attempts.withIndex()) {
+        for ((index, attempt) in req.attempts.withIndex()) {
             // An earlier attempt failed and this one has to produce the stream: the speaker is only waiting.
             if (index > 0) setRecovering(true)
             // serve has killed and waited for its process when it returns; an attempt whose input failed has none: either way
             // the attempt's feed token is not needed any more (a reconnect of the same process happens inside serve)
             try {
-                val input = try {
-                    attempt.input()
-                } catch (e: Exception) {
-                    e.rethrowIfCancellation()
-                    failures += failureLine(attempt.name, e.message ?: e.javaClass.simpleName, attempts.size > 1)
-                    continue
+                val input = when (val opened = attempt.openInput()) {
+                    is InputResult.Ready -> opened.args
+                    is InputResult.Failed -> {
+                        failures += req.failure(attempt.name, opened.message)
+                        continue
+                    }
                 }
                 // Hung up while we resolved: an ffmpeg started now would block on a pipe nobody reads (mediaServer.js).
                 // Measured with Ktor CIO 3.6.0: the call's coroutine stays active when the peer closes before the first
                 // response byte, so this only catches cancellation (engine stop). A hang-up during the lookup is caught by
                 // the first write below, which fails and kills ffmpeg within a flush (MediaServerLadderTest).
                 if (!currentCoroutineContext().isActive) return
-                val failure = pipeTee.serve(call, entry, out, cache, token, input + tail + "pipe:1", onFirstByte = { setRecovering(false) }) ?: return
-                failures += failureLine(attempt.name, failure, attempts.size > 1)
+                val failure = pipeTee.serve(
+                    req.call, req.entry, req.out, cache, req.token, input + req.tail + "pipe:1", onFirstByte = { setRecovering(false) },
+                ) ?: return
+                failures += req.failure(attempt.name, failure)
             } finally {
                 attempt.release()
             }
         }
-        respondLadderFailed(call, out, failures)
+        respondLadderFailed(req.call, req.out, failures)
     }
 
     /**
@@ -859,48 +842,34 @@ class MediaServer(
      * the offset the speaker holds indexes the pipe bytes. The adts equality is measured with ffmpeg 4.4.2 only;
      * the phone's ffmpeg 7.1.1 is checked in the device retest by comparing a fill's total with a plain GET.
      */
-    private suspend fun coldFill(
-        cache: PipeRangeCache,
-        token: String,
-        attempts: List<PipeAttempt>,
-        l: PipeLauncher,
-        outputArgs: List<String>,
-        out: Outcome,
-    ): CachedStream? {
+    private suspend fun coldFill(req: PipeRequest, cache: PipeRangeCache): CachedStream? {
         // no permit: no fill; the live path that follows then answers 503
-        val permit = (ffmpegSlots.take(token) as? FfmpegSlots.Take.Granted)?.permit ?: return null
+        val permit = (ffmpegSlots.take(req.token) as? FfmpegSlots.Take.Granted)?.permit ?: return null
         try {
-            return coldFillHoldingSlot(cache, token, attempts, l, outputArgs, out)
+            return coldFillHoldingSlot(req, cache)
         } finally {
             permit.release()
         }
     }
 
-    private suspend fun coldFillHoldingSlot(
-        cache: PipeRangeCache,
-        token: String,
-        attempts: List<PipeAttempt>,
-        l: PipeLauncher,
-        outputArgs: List<String>,
-        out: Outcome,
-    ): CachedStream? {
+    private suspend fun coldFillHoldingSlot(req: PipeRequest, cache: PipeRangeCache): CachedStream? {
+        val token = req.token
+        val out = req.out
         val part = withContext(Dispatchers.IO) { cache.newPartFile() } ?: return null
         var handedOver = false
         try {
-            for (attempt in attempts) {
+            for (attempt in req.attempts) {
                 // the attempt's feed token goes once its process has been killed and waited for (the inner finally), or at once
                 // when it never started one; not before: ffmpeg reconnects to the feed inside one process
                 try {
-                    val input = try {
-                        attempt.input()
-                    } catch (e: Exception) {
-                        e.rethrowIfCancellation()
-                        continue // the live path that follows a failed fill records the failure
+                    val input = when (val opened = attempt.openInput()) {
+                        is InputResult.Ready -> opened.args
+                        is InputResult.Failed -> continue // the live path that follows a failed fill records the failure
                     }
                     if (!currentCoroutineContext().isActive) return null
                     withContext(Dispatchers.IO) { runCatching { part.writeBytes(ByteArray(0)) } } // a retry starts from an empty file
                     val proc = try {
-                        l.startOwned(listOf("-y") + input + outputArgs + part.absolutePath)
+                        req.launcher.startOwned(listOf("-y") + input + req.tail + part.absolutePath)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: IOException) {
@@ -943,16 +912,15 @@ class MediaServer(
 
     /** HTTP/1.0 path: run ffmpeg to completion into a temp file, serve it like a file entry, delete it. */
     private suspend fun serveBuffered(
-        call: ApplicationCall,
-        entry: StreamEntry,
-        attempts: List<PipeAttempt>,
-        l: PipeLauncher,
-        outputArgs: List<String>,
+        req: PipeRequest,
         dir: File,
-        out: Outcome,
         permit: FfmpegSlots.Permit,
         onRecovering: ((Boolean) -> Unit)?,
     ) {
+        val call = req.call
+        val entry = req.entry
+        val out = req.out
+        val l = req.launcher
         val tmp = withContext(Dispatchers.IO) {
             dir.mkdirs()
             File.createTempFile("pipe-", "." + extensionOf(entry.format), dir)
@@ -962,23 +930,23 @@ class MediaServer(
         try {
             // Nothing reaches the speaker before ffmpeg has finished, also when the first attempt works.
             setRecovering(true)
-            for (attempt in attempts) {
+            for (attempt in req.attempts) {
                 var proc: Process? = null
                 try {
-                    val input = try {
-                        attempt.input()
-                    } catch (e: Exception) {
-                        e.rethrowIfCancellation()
-                        failures += failureLine(attempt.name, e.message ?: e.javaClass.simpleName, attempts.size > 1)
-                        continue
+                    val input = when (val opened = attempt.openInput()) {
+                        is InputResult.Ready -> opened.args
+                        is InputResult.Failed -> {
+                            failures += req.failure(attempt.name, opened.message)
+                            continue
+                        }
                     }
                     if (!currentCoroutineContext().isActive) return
                     val p = try {
-                        l.startOwned(listOf("-y") + input + outputArgs + tmp.absolutePath)
+                        l.startOwned(listOf("-y") + input + req.tail + tmp.absolutePath)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: IOException) {
-                        failures += failureLine(attempt.name, ffmpegStartFailure(e), attempts.size > 1)
+                        failures += req.failure(attempt.name, ffmpegStartFailure(e))
                         continue
                     }
                     proc = p
@@ -986,13 +954,13 @@ class MediaServer(
                     val done = runInterruptible(Dispatchers.IO) { p.waitFor(BUFFER_TIMEOUT_SEC, TimeUnit.SECONDS) }
                     if (!done) {
                         killAndWait(p)
-                        failures += failureLine(attempt.name, "ffmpeg did not finish within $BUFFER_TIMEOUT_SEC s", attempts.size > 1)
+                        failures += req.failure(attempt.name, "ffmpeg did not finish within $BUFFER_TIMEOUT_SEC s")
                         continue
                     }
                     val code = p.exitValue()
                     if (code != 0 || tmp.length() == 0L) {
                         val err = withContext(Dispatchers.IO) { l.stderrTail(p) }
-                        failures += failureLine(attempt.name, "ffmpeg exit $code: $err".trim(), attempts.size > 1)
+                        failures += req.failure(attempt.name, "ffmpeg exit $code: $err".trim())
                         continue
                     }
                 } finally {
@@ -1002,7 +970,7 @@ class MediaServer(
                 }
                 permit.release()
                 setRecovering(false)
-                serveFile(call, entry, tmp, false, out, "buffered")
+                serveFile(call, entry, tmp, head = false, out, "buffered")
                 return
             }
             out.pipeMode = "buffered"
