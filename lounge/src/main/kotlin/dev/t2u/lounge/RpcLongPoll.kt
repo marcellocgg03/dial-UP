@@ -118,19 +118,14 @@ internal class RpcLongPoll(
      * terminates after 3 connects). An HTTP status failure or an exhausted budget throws, which takes the refresh path.
      */
     private suspend fun openRpcRidingOutOutage(handle: RpcHandle): Opened {
-        var firstFailure = 0L
-        var attempt = 0
+        val backoff = OutageBackoff(rpcOutageBudgetMs, rpcOutageWaitsMs, rpcRetryDelayMs, System::nanoTime, ticksPerMs = 1_000_000)
         while (true) {
             try {
                 return openRpcStream()
             } catch (e: IOException) {
                 if (e is LoungeHttpException || current !== handle) throw e
-                val now = System.nanoTime()
-                if (attempt == 0) firstFailure = now
-                if ((now - firstFailure) / 1_000_000 >= rpcOutageBudgetMs) throw e
-                val wait = rpcOutageWaitsMs.getOrNull(attempt) ?: rpcOutageWaitsMs.lastOrNull() ?: rpcRetryDelayMs
-                attempt++
-                log.session("rpc-wait", "attempt" to attempt, "waitMs" to wait)
+                val wait = backoff.nextWaitMs() ?: throw e
+                log.session("rpc-wait", "attempt" to backoff.attempts, "waitMs" to wait)
                 delay(wait)
             }
         }

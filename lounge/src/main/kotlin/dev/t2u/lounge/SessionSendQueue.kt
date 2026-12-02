@@ -150,8 +150,7 @@ internal class SessionSendQueue(
 
     private suspend fun process(task: SendTask) {
         var attempt = 0
-        var waits = 0
-        var outageStartedMs = 0L
+        val backoff = OutageBackoff(outageBudgetMs, outageWaitsMs, 1000, nowMs)
         while (true) {
             try {
                 sendLock.withLock {
@@ -175,18 +174,15 @@ internal class SessionSendQueue(
                 throw e
             } catch (e: Exception) {
                 if (e is IOException && e !is LoungeHttpException && outageBudgetMs > 0) {
-                    val now = nowMs()
-                    if (waits == 0) outageStartedMs = now
-                    if (now - outageStartedMs < outageBudgetMs) {
+                    val waitMs = backoff.nextWaitMs()
+                    if (waitMs != null) {
                         if (!canSend()) {
                             // the session ended or is ending: no POST after the end
                             task.result.complete(false)
                             return
                         }
                         coalesceWhileWaiting()
-                        waits++
-                        val waitMs = outageWaitsMs.getOrNull(waits - 1) ?: outageWaitsMs.lastOrNull() ?: 1000
-                        log.session("send-wait", "attempt" to waits, "waitMs" to waitMs)
+                        log.session("send-wait", "attempt" to backoff.attempts, "waitMs" to waitMs)
                         try {
                             // the send lock was left before the exception reached this catch: the farewell and a refresh can take it
                             delay(waitMs)
