@@ -138,20 +138,9 @@ abstract class Player {
      * Where the sender's seekbar should be now: the position of the last state emitted plus the time elapsed since, while
      * that state was PLAYING. Null before the first state.
      */
-    fun senderPosition(): Double? {
-        val t = told ?: return null
-        if (t.status != PlayerStatus.PLAYING) return t.position
-        return t.position + (clockMs() - t.atMs) / 1000.0
-    }
+    fun senderPosition(): Double? = ledger.position()
 
-    /**
-     * The last state emitted to the senders: the position the sender's bar was given, when, and the status it showed
-     * (LOADING while buffering).
-     */
-    private class Told(val position: Double, val atMs: Long, val status: PlayerStatus)
-
-    @Volatile
-    private var told: Told? = null
+    private val ledger = SenderPositionLedger { clockMs() }
 
     fun addStateListener(listener: PlayerStateListener) {
         listeners.add(listener)
@@ -481,9 +470,8 @@ abstract class Player {
 
     private suspend fun emitState(event: PlayerStateEvent) {
         // A bar that is buffering does not count on: it stays where it was told until the next state.
-        told = Told(
+        ledger.record(
             event.current.position,
-            clockMs(),
             if (event.current.senderCode == PlayerStatus.LOADING.code) PlayerStatus.LOADING else event.current.status,
         )
         for (listener in listeners) {
