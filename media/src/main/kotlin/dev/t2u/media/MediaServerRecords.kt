@@ -27,6 +27,24 @@ internal class Outcome {
  */
 internal class PipeAttempt(val name: String, val input: suspend () -> List<String>, val release: () -> Unit = {})
 
+/** What reading an attempt's input gave: the ffmpeg input args, or the text of why it failed. */
+internal sealed interface InputResult {
+    class Ready(val args: List<String>) : InputResult
+
+    class Failed(val message: String) : InputResult
+}
+
+/**
+ * Reads the attempt's input. A failure other than cancellation comes back as [InputResult.Failed]; cancellation goes on.
+ * It records nothing and never calls [PipeAttempt.release]: each ladder keeps its own policy for both.
+ */
+internal suspend fun PipeAttempt.openInput(): InputResult = try {
+    InputResult.Ready(input())
+} catch (e: Exception) {
+    e.rethrowIfCancellation()
+    InputResult.Failed(e.message ?: e.javaClass.simpleName)
+}
+
 private const val MAX_NOTE = 400
 
 private val UPSTREAM_REFUSAL = Regex("""(Server returned|HTTP Error) (403|410)\b""")
