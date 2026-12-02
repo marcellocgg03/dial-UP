@@ -14,7 +14,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
@@ -25,19 +24,13 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.longOrNull
-import okhttp3.Call
-import okhttp3.Callback
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import okhttp3.Response
 import java.io.IOException
 import java.security.SecureRandom
 import java.util.Random
 import java.util.UUID
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 
 /**
  * One lounge session. [begin] performs generate_screen_id (unless a screen id is stored), get_lounge_token_batch,
@@ -88,7 +81,7 @@ class Session(
 
     private val log = LoungeLog(sink, client.theme, screenName)
 
-    private val formType = "application/x-www-form-urlencoded;charset=UTF-8".toMediaType()
+    private val loungeHttp = LoungeHttp(http, log)
 
     private class LoungeToken(val token: String, val refreshIntervalMs: Long?)
 
@@ -297,8 +290,8 @@ class Session(
             ),
         )
         val request = Request.Builder().url(endpoints.registerPairingCode).header("User-Agent", LoungeConstants.USER_AGENT)
-            .post(form.toRequestBody(formType)).build()
-        execute(request).use { checkOk(it, request) }
+            .post(form.toRequestBody(loungeHttp.formType)).build()
+        loungeHttp.execute(request).use { checkOk(it, request) }
     }
 
     /**
@@ -320,8 +313,8 @@ class Session(
             ),
         )
         val request = Request.Builder().url(endpoints.getPairingCode).header("User-Agent", LoungeConstants.USER_AGENT)
-            .post(form.toRequestBody(formType)).build()
-        val code = execute(request).use { r ->
+            .post(form.toRequestBody(loungeHttp.formType)).build()
+        val code = loungeHttp.execute(request).use { r ->
             checkOk(r, request)
             withContext(Dispatchers.IO) { String(r.body.bytes(), Charsets.UTF_8) }
         }.trim()
@@ -336,8 +329,8 @@ class Session(
     private val refreshMutex = Mutex()
 
     private val sendQueue = SessionSendQueue(
-        scope, endpoints, bind, log, formType,
-        execute = ::execute,
+        scope, endpoints, bind, log, loungeHttp.formType,
+        execute = loungeHttp::execute,
         canSend = { status == SessionStatus.STARTING || status == SessionStatus.RUNNING || status == SessionStatus.REFRESHING },
         refreshToken = ::refreshLoungeToken,
         endSession = { endUnlessStarting("send", it) },
@@ -378,7 +371,7 @@ class Session(
 
     private suspend fun generateScreenId(): String {
         val request = Request.Builder().url(endpoints.generateScreenId).header("User-Agent", LoungeConstants.USER_AGENT).build()
-        val text = execute(request).use { r ->
+        val text = loungeHttp.execute(request).use { r ->
             checkOk(r, request)
             withContext(Dispatchers.IO) { String(r.body.bytes(), Charsets.UTF_8) }
         }
@@ -389,13 +382,13 @@ class Session(
 
     private suspend fun getLoungeToken(): LoungeToken {
         val id = checkNotNull(screenId) { "getLoungeToken called before a screen id exists" }
-        val body = formEncode(listOf("screen_ids" to id)).toRequestBody(formType)
+        val body = formEncode(listOf("screen_ids" to id)).toRequestBody(loungeHttp.formType)
         val request = Request.Builder()
             .url(endpoints.getLoungeTokenBatch)
             .header("User-Agent", LoungeConstants.USER_AGENT)
             .post(body)
             .build()
-        val text = execute(request).use { r ->
+        val text = loungeHttp.execute(request).use { r ->
             checkOk(r, request)
             withContext(Dispatchers.IO) { String(r.body.bytes(), Charsets.UTF_8) }
         }
@@ -413,8 +406,8 @@ class Session(
     private suspend fun getInitSessionMessages(): List<IncomingMessage> {
         val url = endpoints.bind + "?" + bind.toQueryString(BindType.INIT_SESSION)
         val request = Request.Builder().url(url).header("User-Agent", LoungeConstants.USER_AGENT)
-            .post(formEncode(listOf("count" to "0")).toRequestBody(formType)).build()
-        val text = execute(request).use { r ->
+            .post(formEncode(listOf("count" to "0")).toRequestBody(loungeHttp.formType)).build()
+        val text = loungeHttp.execute(request).use { r ->
             checkOk(r, request)
             withContext(Dispatchers.IO) { String(r.body.bytes(), Charsets.UTF_8) }
         }
@@ -462,19 +455,6 @@ class Session(
 
     // ---- helpers
 
-    /** Runs [request] through [http] and reports method, path (no query), status and time. */
-    private suspend fun execute(request: Request): Response {
-        val started = System.nanoTime()
-        try {
-            val response = http.newCall(request).await()
-            log.http(request.method, request.url.encodedPath, response.code, (System.nanoTime() - started) / 1_000_000)
-            return response
-        } catch (e: IOException) {
-            log.http(request.method, request.url.encodedPath, -1, (System.nanoTime() - started) / 1_000_000)
-            throw e
-        }
-    }
-
     private fun registerSecrets() {
         bind.secrets().forEach { log.addSecret(it) }
         log.addSecret(screenId)
@@ -482,31 +462,3 @@ class Session(
 }
 
 private val PAIRING_CODE_SHAPE = Regex("^[0-9A-Za-z-]{4,32}$")
-
-internal fun checkOk(response: Response, request: Request) {
-    if (!response.isSuccessful) throw LoungeHttpException(response.code, request.url.encodedPath)
-}
-
-/**
- * True when the token service refused the screen id: an HTTP 4xx answer other than 408 and 429.
- * Refusing the id is the only reason to give up a screen id phones paired with. A timeout, a connection reset,
- * a 5xx, 408 Request Timeout, 429 Too Many Requests or a 200 answer with no screens are not a refusal.
- */
-internal fun refusesStoredScreen(e: IOException): Boolean =
-    e is LoungeHttpException && e.status in 400..499 && e.status != 408 && e.status != 429
-
-/** Awaits an OkHttp call; cancelling the coroutine cancels the call. */
-internal suspend fun Call.await(): Response = suspendCancellableCoroutine { cont ->
-    cont.invokeOnCancellation { cancel() }
-    enqueue(
-        object : Callback {
-            override fun onFailure(call: Call, e: IOException) {
-                if (cont.isActive) cont.resumeWithException(e)
-            }
-
-            override fun onResponse(call: Call, response: Response) {
-                if (cont.isActive) cont.resume(response) else response.close()
-            }
-        },
-    )
-}
