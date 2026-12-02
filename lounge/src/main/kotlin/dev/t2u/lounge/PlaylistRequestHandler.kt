@@ -20,7 +20,8 @@ interface PlaylistRequestHandler {
 }
 
 /**
- * The seam for the playlist source: the app replaces this with the InnerTube /next (TVHTML5) client.
+ * The seam for the playlist source: the renderer replaces this with the InnerTube /next (TVHTML5) client through the bridge's
+ * factory.
  *
  * Returns nothing, so with this handler hasPrevious and hasNext are false, next() stops the player
  * and there is no autoplay video; single-song casts (setPlaylist, pause, seek, volume) work fully.

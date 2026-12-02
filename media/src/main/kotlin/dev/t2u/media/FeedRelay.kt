@@ -26,7 +26,7 @@ import java.util.concurrent.TimeUnit
  * response here: every request resolves again (the resolver hands out a fresh URL once the old one is near its end), and a
  * response is ended [cutMarginMs] before its URL expires, so ffmpeg reconnects with a Range at the byte it stopped at and
  * the next request gets a fresh URL. The same video's next URL is looked up [refreshMarginMs] before the expiry, in the
- * background, so the reconnect does not wait for yt-dlp (about 17 s). The bytes of a format are the same for every URL
+ * background, so the reconnect does not wait for yt-dlp (the resolver gives a lookup up to 90 s). The bytes of a format are the same for every URL
  * of it, so the join is exact.
  *
  * The URL comes only from the resolver, never from the request. Only a request from this phone is answered.
@@ -42,9 +42,9 @@ internal class FeedRelay(
 
     /**
      * The newest answer this relay got for each video. The resolver keeps a URL for at most an hour, but a feed reconnect can
-     * come hours after the last lookup (ffmpeg only reads when the speaker has drained its pipe), and a lookup takes up to
-     * 25 s while ffmpeg waits for the response headers under its 30 s read timeout. So a URL is reused here until it is
-     * [cutMarginMs] from its expiry, whatever the resolver cache has dropped.
+     * come hours after the last lookup (ffmpeg only reads when the speaker has drained its pipe), and a lookup can take
+     * up to the resolver's 90 s while ffmpeg waits for the response headers under its 30 s read timeout. So a URL is
+     * reused here until it is [cutMarginMs] from its expiry, whatever the resolver cache has dropped.
      */
     private val known = object : LinkedHashMap<String, ResolvedInfo>() {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ResolvedInfo>?) = size > MAX_KNOWN

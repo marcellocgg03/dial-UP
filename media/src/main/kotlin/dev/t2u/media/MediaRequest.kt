@@ -19,8 +19,8 @@ data class MediaRequest(
     val label: String? = null,
     val note: String? = null,
     /**
-     * What the direct proxy asked upstream for this request, as text with milliseconds to the first byte and to the end of
-     * each call and no URL, or `window hit` when the answer came from memory; null for every other source.
+     * What the direct proxy or the feed relay asked upstream for this request, as text with milliseconds to the first byte
+     * and to the end of each call and no URL, or `window hit` when the answer came from memory; null for every other source.
      */
     val upstream: String? = null,
 )

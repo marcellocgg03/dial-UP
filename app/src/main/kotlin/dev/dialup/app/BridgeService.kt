@@ -58,7 +58,7 @@ class BridgeService : Service(), SpikeHost {
 
     override val context: Context get() = applicationContext
 
-    /** Features started in onCreate; read by CommandReceiver to route commands. */
+    /** Features started in bootstrap, after the battery gate; read by CommandReceiver to route commands. */
     @Volatile
     var features: List<SpikeFeature> = emptyList()
         private set

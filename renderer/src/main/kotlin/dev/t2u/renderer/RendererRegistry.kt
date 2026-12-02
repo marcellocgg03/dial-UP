@@ -262,30 +262,6 @@ class RendererRegistry(
     }
 
     /**
-     * The LOCATION must name the host that sent the datagram, and it must be a private LAN address
-     * (otherwise any device could make the app fetch an arbitrary URL). Names are refused
-     * without a lookup. Returns null when the location is acceptable, else the reason.
-     */
-    private fun locationProblem(location: String, src: InetSocketAddress): String? {
-        val srcAddress = src.address ?: return "no source address"
-        val host = location.toHttpUrlOrNull()?.host ?: return "location is not a URL"
-        val named = if (host.contains(':')) {
-            // a name cannot contain ':', so this is an IPv6 literal and no lookup happens
-            try { InetAddress.getByName(host) } catch (_: Exception) { null }
-        } else if (host.split('.').let { p ->
-            p.size == 4 && p.all { it.isNotEmpty() && it.length <= 3 && it.all { c -> c in '0'..'9' } }
-        }) {
-            // a dotted quad of decimals: getByName parses it as a literal without a lookup
-            try { InetAddress.getByName(host) } catch (_: Exception) { null }
-        } else {
-            null
-        } ?: return "location host is not an IP address"
-        if (named != srcAddress) return "location host differs from the sender"
-        if (!isPrivateLanAddress(named)) return "location is not a private LAN address"
-        return null
-    }
-
-    /**
      * index.js onAlive. [headers] are SSDP headers keyed as parseMessage keys them (ST, NT, USN, LOCATION,
      * CACHECONTROL, SERVER, USERAGENT); [src] is the datagram source.
      */
@@ -730,4 +706,28 @@ class RendererRegistry(
             }
         }
     }
+}
+
+/**
+ * The LOCATION must name the host that sent the datagram, and it must be a private LAN address
+ * (otherwise any device could make the app fetch an arbitrary URL). Names are refused
+ * without a lookup. Returns null when the location is acceptable, else the reason.
+ */
+internal fun locationProblem(location: String, src: InetSocketAddress): String? {
+    val srcAddress = src.address ?: return "no source address"
+    val host = location.toHttpUrlOrNull()?.host ?: return "location is not a URL"
+    val named = if (host.contains(':')) {
+        // a name cannot contain ':', so this is an IPv6 literal and no lookup happens
+        try { InetAddress.getByName(host) } catch (_: Exception) { null }
+    } else if (host.split('.').let { p ->
+        p.size == 4 && p.all { it.isNotEmpty() && it.length <= 3 && it.all { c -> c in '0'..'9' } }
+    }) {
+        // a dotted quad of decimals: getByName parses it as a literal without a lookup
+        try { InetAddress.getByName(host) } catch (_: Exception) { null }
+    } else {
+        null
+    } ?: return "location host is not an IP address"
+    if (named != srcAddress) return "location host differs from the sender"
+    if (!isPrivateLanAddress(named)) return "location is not a private LAN address"
+    return null
 }
