@@ -5,8 +5,8 @@ package dev.t2u.renderer
 import dev.t2u.upnp.DeviceDescription
 import dev.t2u.upnp.SoapClient
 import dev.t2u.upnp.UpnpError
+import dev.t2u.upnp.rethrowIfCancellation
 import dev.t2u.upnp.speakerFailureText
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import okhttp3.OkHttpClient
 
@@ -39,9 +39,8 @@ internal class SoapTransport(
         try {
             call(svc, action, *params)
             true
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
+            e.rethrowIfCancellation()
             note("warn", "$action failed: ${speakerFailureText(e)}")
             false
         }
@@ -50,9 +49,8 @@ internal class SoapTransport(
     suspend fun safeCall(svc: String, action: String, vararg params: Pair<String, Any?>): Map<String, String>? =
         try {
             call(svc, action, *params)
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
+            e.rethrowIfCancellation()
             note("debug", "$action failed (ignored): ${speakerFailureText(e)}")
             null
         }

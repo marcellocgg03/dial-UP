@@ -2,7 +2,7 @@ package dev.t2u.renderer
 
 // The poll scheduling of one renderer, GPL-3.0-only.
 
-import kotlinx.coroutines.CancellationException
+import dev.t2u.upnp.rethrowIfCancellation
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -40,9 +40,8 @@ internal class PollLoop(
                     if (gen != pollGenSnapshot()) break
                     try {
                         tick()
-                    } catch (e: CancellationException) {
-                        throw e
                     } catch (e: Exception) {
+                        e.rethrowIfCancellation()
                         onError(e)
                     }
                 }

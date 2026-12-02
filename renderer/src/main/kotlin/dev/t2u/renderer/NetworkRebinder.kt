@@ -7,7 +7,7 @@ package dev.t2u.renderer
 
 import dev.t2u.dial.DialAccessPolicy
 import dev.t2u.upnp.Ssdp
-import kotlinx.coroutines.CancellationException
+import dev.t2u.upnp.rethrowIfCancellation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
@@ -162,9 +162,8 @@ internal class NetworkRebinder(private val host: NetworkRebinderHost, private va
                 withContext(Dispatchers.IO) { media.rebindHostSuspending(host) }
                 emit("media-rebind", "attempt" to attempt, "ok" to true)
                 return
-            } catch (e: CancellationException) {
-                throw e
             } catch (t: Throwable) {
+                t.rethrowIfCancellation()
                 emit("media-rebind", "attempt" to attempt, "ok" to false, "error" to t.javaClass.simpleName)
                 if (attempt > waits.size || stopped.get()) throw t
                 delay(waits[attempt - 1])

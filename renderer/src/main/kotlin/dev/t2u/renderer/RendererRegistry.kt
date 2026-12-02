@@ -14,6 +14,7 @@ import dev.t2u.upnp.EventSink
 import dev.t2u.upnp.NoEvents
 import dev.t2u.upnp.isPrivateLanAddress
 import dev.t2u.upnp.maxAge
+import dev.t2u.upnp.rethrowIfCancellation
 import dev.t2u.upnp.speakerFailureText
 import dev.t2u.upnp.udnFromUsn
 import kotlinx.coroutines.CancellationException
@@ -374,9 +375,8 @@ class RendererRegistry(
                 withContext(NonCancellable) {
                     try {
                         renderer.destroy()
-                    } catch (e: CancellationException) {
-                        throw e
                     } catch (e: Exception) {
+                        e.rethrowIfCancellation()
                         destroyFailure = e.javaClass.simpleName
                     }
                     ports.release(port)
@@ -493,7 +493,7 @@ class RendererRegistry(
             val outcome: Boolean? = try {
                 r.reviveIfDue(clock())
             } catch (e: Exception) {
-                if (e is CancellationException) throw e
+                e.rethrowIfCancellation()
                 logRetry("terminated", r.udn, r.name, r.location, r.port, null, "failed", speakerFailureText(e))
                 continue
             }
@@ -525,9 +525,8 @@ class RendererRegistry(
         val job = destroyScope.launch(currentCoroutineContext()[ContinuationInterceptor] ?: Dispatchers.Default) {
             try {
                 r.destroy()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Throwable) {
+            } catch (e: Throwable) {
+                e.rethrowIfCancellation()
                 // a renderer that fails to stop is gone from the list all the same
             } finally {
                 ports.release(r.port)
@@ -634,9 +633,8 @@ class RendererRegistry(
             if (withTimeoutOrNull(clearBudgetMs) { player.stop() } == null) {
                 log("stop-timeout", udn, r.name, r.location, r.port, "the speaker did not finish stopping in $clearBudgetMs ms")
             }
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
+            e.rethrowIfCancellation()
             log("stop-failed", udn, r.name, r.location, r.port, speakerFailureText(e))
         }
     }
@@ -648,9 +646,8 @@ class RendererRegistry(
                 // clearSpeaker returns Unit, so null means the budget ran out
                 log("clear-timeout", udn, r.name, r.location, r.port, "the speaker did not finish clearing in $clearBudgetMs ms")
             }
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
+            e.rethrowIfCancellation()
             log("clear-failed", udn, r.name, r.location, r.port, speakerFailureText(e))
         }
     }
@@ -664,7 +661,7 @@ class RendererRegistry(
             try {
                 block()
             } catch (e: Exception) {
-                if (e is CancellationException) throw e
+                e.rethrowIfCancellation()
                 log("failed", "-", reason = "schedule: ${speakerFailureText(e)}")
             }
         }
