@@ -8,8 +8,6 @@ import dev.dialup.app.MAX_NAME_PREFIX_LENGTH
 import dev.dialup.app.ThemeMode
 import dev.t2u.dial.DialAccessMode
 import dev.t2u.media.YTDLP_CHANNELS
-import dev.t2u.media.YtDlpCheck
-import dev.t2u.media.YtDlpUpdateOutcome
 import dev.t2u.renderer.cleanDisplayName
 import dev.dialup.app.SETTINGS_OUTPUT_FORMATS
 import kotlinx.coroutines.CancellationException
@@ -35,6 +33,8 @@ class SettingsPresenter(
     visibleMs: Long = 6_000L,
 ) {
     private val ui = MutableStateFlow(SettingsUi())
+
+    private val updates = YtDlpUpdateController(scope, bridge, ui) { refreshUsage() }
 
     val state: StateFlow<SettingsUi> = ui.asStateFlow()
 
@@ -352,92 +352,12 @@ class SettingsPresenter(
         return changed(SettingKey.CHANNEL)
     }
 
-    /**
-     * Update now, with the bridge on or off, casting or not. It first asks whether a newer yt-dlp is published: when it is not,
-     * the result says so and nothing is installed. When it is and nothing is cast to, it installs it. When it is and a renderer
-     * is being cast to, [UpdatePrompt] is set and nothing happens until [confirmUpdate]: installing ends the cast. A check that
-     * could not read the newest version installs nothing while casting and lets the library decide otherwise. One at a time.
-     */
-    fun updateNow() {
-        var start = false
-        ui.update {
-            if (it.update != UpdateUi.Running && it.updatePrompt == null) {
-                start = true
-                it.copy(update = UpdateUi.Running)
-            } else {
-                it
-            }
-        }
-        if (!start) return
-        scope.launch {
-            val outcome: YtDlpUpdateOutcome? = try {
-                val check = bridge.checkYtdlpUpdate()
-                val casting = bridge.casting.value > 0
-                val latest = check?.latest
-                when {
-                    check?.available == false -> upToDate(check)
-                    check?.available == true && latest != null && casting -> {
-                        ui.update { it.copy(update = UpdateUi.Idle, updatePrompt = UpdatePrompt(check.current, latest)) }
-                        null
-                    }
-                    casting -> failed(CHECK_FAILED_STATUS, "could not check for a newer yt-dlp")
-                    else -> runUpdate { bridge.updateNow() }
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                failed("ERROR", e.javaClass.simpleName)
-            }
-            if (outcome != null) {
-                ui.update { it.copy(update = UpdateUi.Done(outcome)) }
-                refreshUsage()
-            }
-        }
-    }
+    /** Update now; see [YtDlpUpdateController.updateNow]. */
+    fun updateNow() = updates.updateNow()
 
     /** The author agreed to end the cast: stop the bridge, install the update, start the bridge again. */
-    fun confirmUpdate() {
-        var start = false
-        ui.update {
-            if (it.updatePrompt != null && it.update != UpdateUi.Running) {
-                start = true
-                it.copy(updatePrompt = null, update = UpdateUi.Running)
-            } else {
-                it
-            }
-        }
-        if (!start) return
-        scope.launch {
-            val outcome = try {
-                runUpdate { bridge.updateStoppingBridge() }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                failed("ERROR", e.javaClass.simpleName)
-            }
-            ui.update { it.copy(update = UpdateUi.Done(outcome, restartedBridge = true)) }
-            refreshUsage()
-        }
-    }
+    fun confirmUpdate() = updates.confirmUpdate()
 
     /** The author said no: nothing is stopped or installed. */
-    fun dismissUpdatePrompt() {
-        ui.update { it.copy(updatePrompt = null) }
-    }
-
-    private suspend fun runUpdate(block: suspend () -> YtDlpUpdateOutcome?): YtDlpUpdateOutcome =
-        block() ?: YtDlpUpdateOutcome(
-            ok = false, trigger = "ui", channel = ui.value.ytdlpChannel, before = null, after = null,
-            status = "UNAVAILABLE", ms = 0, error = "yt-dlp is not available",
-        )
-
-    // end as a failed outcome so the button is usable again instead of stuck on Running
-    private fun failed(status: String, error: String) = YtDlpUpdateOutcome(
-        ok = false, trigger = "ui", channel = ui.value.ytdlpChannel, before = null, after = null, status = status, ms = 0, error = error,
-    )
-
-    private fun upToDate(check: YtDlpCheck) = YtDlpUpdateOutcome(
-        ok = true, trigger = "ui", channel = check.channel, before = check.current, after = check.current,
-        status = "ALREADY_UP_TO_DATE", ms = 0,
-    )
+    fun dismissUpdatePrompt() = updates.dismissUpdatePrompt()
 }
