@@ -138,20 +138,9 @@ abstract class Player {
      * Where the sender's seekbar should be now: the position of the last state emitted plus the time elapsed since, while
      * that state was PLAYING. Null before the first state.
      */
-    fun senderPosition(): Double? {
-        val t = told ?: return null
-        if (t.status != PlayerStatus.PLAYING) return t.position
-        return t.position + (clockMs() - t.atMs) / 1000.0
-    }
+    fun senderPosition(): Double? = ledger.position()
 
-    /**
-     * The last state emitted to the senders: the position the sender's bar was given, when, and the status it showed
-     * (LOADING while buffering).
-     */
-    private class Told(val position: Double, val atMs: Long, val status: PlayerStatus)
-
-    @Volatile
-    private var told: Told? = null
+    private val ledger = SenderPositionLedger { clockMs() }
 
     fun addStateListener(listener: PlayerStateListener) {
         listeners.add(listener)
@@ -345,8 +334,7 @@ abstract class Player {
      * [getVolume], clamps too). Not in directVolume, which would log a false volumeDirectionConflict.
      */
     suspend fun applyVolume(volume: Volume): Boolean {
-        val clamped = volume.copy(level = volume.level.coerceIn(0, 100))
-        val v = if (zeroVolumeLevelOnMute && clamped.muted && clamped.level > 0) clamped.copy(level = 0) else clamped
+        val v = VolumePolicy.toSend(volume, zeroVolumeLevelOnMute)
         log("setVolume", "level" to v.level, "muted" to v.muted)
         val result = doSetVolume(v)
         if (!result) log("setVolumeFailed", "level" to v.level, "muted" to v.muted)
@@ -384,7 +372,7 @@ abstract class Player {
     /** The speaker's volume with the level clamped to 0..100; null when it could not be read. */
     suspend fun getVolume(): Volume? {
         val v = doGetVolume() ?: return null
-        return Volume(v.level.coerceIn(0, 100), v.muted)
+        return Volume(VolumePolicy.clamp(v.level), v.muted)
     }
 
     suspend fun getPosition(): Double = doGetPosition()
@@ -395,7 +383,7 @@ abstract class Player {
     suspend fun setZeroVolumeLevelOnMute(value: Boolean, aid: Int? = null) {
         zeroVolumeLevelOnMute = value
         val currentVolume = getVolume() ?: return
-        if (value && currentVolume.muted && currentVolume.level > 0) {
+        if (VolumePolicy.zeroesOnMute(currentVolume, value)) {
             setVolume(currentVolume, aid)
         }
     }
@@ -482,9 +470,8 @@ abstract class Player {
 
     private suspend fun emitState(event: PlayerStateEvent) {
         // A bar that is buffering does not count on: it stays where it was told until the next state.
-        told = Told(
+        ledger.record(
             event.current.position,
-            clockMs(),
             if (event.current.senderCode == PlayerStatus.LOADING.code) PlayerStatus.LOADING else event.current.status,
         )
         for (listener in listeners) {
