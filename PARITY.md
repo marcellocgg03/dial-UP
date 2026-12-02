@@ -22,7 +22,7 @@ Status values: `planned` (later phase), `not ported`, `out of scope`.
 
 | Node file | Kotlin file(s) | Status |
 |-----------|----------------|--------|
-| `src/config.js` | `renderer/Config.kt`, `renderer/ConfigFile.kt` (tolerant `config.json` parser), `app/ConfigLoader.kt` | ported (`config.json` replaces environment variables, SVC-07) |
+| `src/config.js` | `renderer/Config.kt`, `renderer/ConfigFile.kt` (tolerant `config.json` parser), `app/ConfigLoader.kt`, `app/EffectiveConfig.kt` | ported (`config.json` replaces environment variables, SVC-07) |
 | `src/dataStore.js` | `renderer/DataStore.kt` | ported |
 | `src/formats.js` | `media/Formats.kt`, plus `MIME_ALIASES` in `upnp/Upnp.kt` (`:upnp` does not depend on `:media`, and `sinkAccepts` needs the aliases) | ported |
 | `src/history.js` | none | not ported (v2 UI-02) |
@@ -31,8 +31,8 @@ Status values: `planned` (later phase), `not ported`, `out of scope`.
 | `src/mediaServer.js` | `media/MediaServer.kt`, `media/ByteRangeResponder.kt`, `media/DirectRelay.kt`, `media/PipeTee.kt`, `media/PipeRangeCache.kt`, `media/ReadAhead.kt`, `media/StreamSource.kt`, `media/MediaServerRecords.kt`, `media/FfmpegArgs.kt`, `media/RangeParser.kt`, `media/PipeLauncher.kt`, `media/UpstreamFetcher.kt`, `media/FileBuilds.kt`, `media/FileCache.kt` | ported (CACHE_MB cache in Phase 4; split into these files in Phase 9, same behaviour) |
 | `src/net.js` | `renderer/Net.kt` | ported |
 | `src/ports.js` | `renderer/Ports.kt` | ported |
-| `src/renderer.js` | `renderer/Renderer.kt`, `renderer/FormatChain.kt`, `renderer/FormatLearner.kt`, `renderer/PollLoop.kt`, `renderer/PrefetchCoordinator.kt`, `renderer/PrefetchBackoff.kt`, `renderer/SoapTransport.kt`, `renderer/Resync.kt`, `renderer/SpeakerState.kt`, `renderer/RendererRecords.kt`, `renderer/RendererConstants.kt`, `renderer/RendererDeps.kt`, `renderer/TrackFailures.kt`, `renderer/UpnpTime.kt`, `renderer/OkHttpUpstreamFetcher.kt` | ported (gapless and prefetch in Phase 4; split into these files in Phase 9, same behaviour; SponsorBlock and history are v2) |
-| `src/resolver.js` | `media/Resolver.kt`, `media/YtDlpSourceDownloader.kt`, `media/YtDlpUpdater.kt`, `media/YtDlpDue.kt`, `media/ResolveStats.kt` | ported |
+| `src/renderer.js` | `renderer/Renderer.kt`, `renderer/FormatChain.kt`, `renderer/FormatLearner.kt`, `renderer/PollLoop.kt`, `renderer/PrefetchCoordinator.kt`, `renderer/PrefetchBackoff.kt`, `renderer/SoapTransport.kt`, `renderer/Resync.kt`, `renderer/SpeakerState.kt`, `renderer/RendererRecords.kt`, `renderer/RendererConstants.kt`, `renderer/RendererDeps.kt`, `renderer/TrackFailures.kt`, `renderer/UpnpTime.kt`, `renderer/PlaybackRules.kt`, `renderer/OkHttpUpstreamFetcher.kt` | ported (gapless and prefetch in Phase 4; split into these files in Phase 9, same behaviour; SponsorBlock and history are v2) |
+| `src/resolver.js` | `media/Resolver.kt`, `media/YtDlpSourceDownloader.kt`, `media/YtDlpUpdater.kt`, `media/YtDlpDue.kt`, `media/YtDlpVersions.kt`, `media/ResolveStats.kt` | ported |
 | `src/settings.js` | `app/Settings.kt`, `app/SettingsModel.kt`, `app/model/SettingsPresenter.kt`, `app/model/SettingsPorts.kt`, `app/model/SettingsUi.kt`, `app/model/YtDlpUpdateController.kt`, `app/ui/SettingsTab.kt` | replaced by the Android Settings screen (Phase 7); the settings live in `settings.json`, not the Node status page |
 | `src/soap.js` | `upnp/Soap.kt` | ported in plan 02-03 |
 | `src/sponsorblock.js` | none | not ported (v2 EXT-01) |
@@ -52,7 +52,7 @@ Libraries:
 | yt-cast-receiver `lib/app/PairingCodeRequestService.js` | `lounge/Session.kt` (`requestPairingCode`), `lounge/YouTubeApp.kt` (`pairingCodes`), the card's Pair manually with code dialog | ported (see 60) |
 | peer-dial (LGPL-3.0-or-later) | `dial/DialServer.kt`, `dial/DialXml.kt`, `upnp/SsdpResponder.kt`, `upnp/SsdpMessage.kt` | ported |
 
-Kotlin files with no Node counterpart: `dial/DialAccess.kt` (who may reach the DIAL servers, adaptation 52), `upnp/PrivateLanGuard.kt` and `upnp/SocketGuard.kt` (adaptation 5), `upnp/AtomicFiles.kt` and `upnp/JsonFields.kt` (shared file writing and JSON reading), `renderer/ManualProbe.kt`, `renderer/ManualSpeakerCoordinator.kt`, `renderer/SpeakerLists.kt` and `renderer/RendererNames.kt` (saved, hidden and renamed speakers, adaptation 51), and the whole `app/` module apart from the settings and status rows above (service, notification, Wi-Fi handling, update checks, boot, battery gate).
+Kotlin files with no Node counterpart: `dial/DialAccess.kt` (who may reach the DIAL servers, adaptation 52), `upnp/PrivateLanGuard.kt` and `upnp/SocketGuard.kt` (adaptation 5), `upnp/AtomicFiles.kt` and `upnp/JsonFields.kt` (shared file writing and JSON reading), `renderer/ManualProbe.kt`, `renderer/ManualSpeakerCoordinator.kt`, `renderer/SpeakerLists.kt`, `renderer/JsonKeyedStore.kt` and `renderer/RendererNames.kt` (saved, hidden and renamed speakers, adaptation 51), and the whole `app/` module apart from the settings and status rows above (service, notification, Wi-Fi handling, update checks, boot, battery gate).
 
 ## (c) Node tests
 
