@@ -471,9 +471,8 @@ class CachingResolver(
         val deferred = checkNotNull(pending.second) { "a cache miss always carries a running lookup" }
         val info = try {
             deferred.await()
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
+            e.rethrowIfCancellation()
             emit(videoId, "fail", started, null)
             throw e
         }
