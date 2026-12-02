@@ -262,14 +262,18 @@ internal class DirectRelay(
                     val ce = parsed?.groupValues?.get(2)?.toLongOrNull()
                     val total = parsed?.groupValues?.get(3)?.toLongOrNull()
                     val body = resp.body
-                    if (cs != start || ce == null || total == null || ce < start || ce - start + 1 > want || ce >= total || ce < minOf(spanEnd, total - 1) || body == null) {
+                    if (windowRefused(cs, ce, total, start, want, spanEnd, body != null)) {
                         state.disabled = true
                         timing.totalMs = timing.ttfbMs
                         out.note = "read-ahead off for this stream: upstream answered ${resp.status} to a ${want / 1024} KiB range"
                         return null
                     }
-                    val expected = (ce - start + 1).toInt()
-                    val bytes = withContext(Dispatchers.IO) { body.readUpTo(expected) }
+                    // windowRefused turned null values away above.
+                    val last = checkNotNull(ce)
+                    val size = checkNotNull(total)
+                    val data = checkNotNull(body)
+                    val expected = (last - start + 1).toInt()
+                    val bytes = withContext(Dispatchers.IO) { data.readUpTo(expected) }
                     timing.totalMs = elapsedMs(t0)
                     timing.bytes = bytes.size.toLong()
                     if (bytes.size != expected) {
@@ -277,7 +281,7 @@ internal class DirectRelay(
                         out.note = "read-ahead off for this stream: upstream sent ${bytes.size} of $expected bytes"
                         return null
                     }
-                    window = ReadAheadWindow(start, bytes, total, resp.headers["last-modified"], resp.headers["etag"])
+                    window = ReadAheadWindow(start, bytes, size, resp.headers["last-modified"], resp.headers["etag"])
                     return window
                 } finally {
                     resp.close()
@@ -348,3 +352,12 @@ internal class DirectRelay(
         val PASSTHROUGH_HEADERS = listOf(HttpHeaders.ContentRange, HttpHeaders.LastModified, HttpHeaders.ETag)
     }
 }
+
+/**
+ * True when upstream's answer to a window request must not be installed: it does not start at [start], lacks an end or a
+ * total, ends before [start], is longer than [want], ends at or past the total, stops short of [spanEnd] (clamped to the
+ * file) or has no body.
+ */
+internal fun windowRefused(cs: Long?, ce: Long?, total: Long?, start: Long, want: Long, spanEnd: Long, hasBody: Boolean): Boolean =
+    cs != start || ce == null || total == null || ce < start || ce - start + 1 > want || ce >= total ||
+        ce < minOf(spanEnd, total - 1) || !hasBody
