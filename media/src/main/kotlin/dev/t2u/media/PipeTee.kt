@@ -4,6 +4,7 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.response.respondBytesWriter
+import io.ktor.utils.io.ByteWriteChannel
 import io.ktor.utils.io.writeFully
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -19,6 +20,39 @@ import java.util.concurrent.atomic.AtomicLong
 private const val PIPE_CHUNK = 16 * 1024
 private const val FIRST_BYTE_TIMEOUT_MS = 20_000L
 private const val STALL_CHECK_MS = 5_000L
+
+/** The cache fill a live GET writes into, or null once it was dropped or finished. Both finally blocks of serve read it. */
+private class TeeHolder(var tee: TeeFill?)
+
+/**
+ * Detects an ffmpeg that stopped delivering. [readStarted] and [readEnded] bracket each read of its output; [watch] fires
+ * once when the read in progress has waited more than [stallTimeoutMs]. Time the speaker takes to accept bytes (a pause)
+ * is not counted: only a read that waits on ffmpeg is.
+ */
+internal class StallWatchdog(
+    private val stallTimeoutMs: Long,
+    private val checkMs: Long,
+    private val nanoTime: () -> Long = System::nanoTime,
+) {
+    // Nanotime at which the read now in progress began, 0 while none is.
+    private val readSince = AtomicLong(0)
+
+    fun readStarted() = readSince.set(nanoTime())
+
+    fun readEnded() = readSince.set(0)
+
+    /** Checks every [checkMs]; calls [onStall] once when the read has stalled, then returns. */
+    suspend fun watch(onStall: () -> Unit) {
+        while (true) {
+            delay(checkMs)
+            val since = readSince.get()
+            if (since != 0L && nanoTime() - since > TimeUnit.MILLISECONDS.toNanos(stallTimeoutMs)) {
+                onStall()
+                return
+            }
+        }
+    }
+}
 
 /**
  * One attempt's process for a live GET: starts it, waits for the first byte under a watchdog, then pumps stdout to
@@ -59,8 +93,8 @@ internal class PipeTee(
             runCatching { onFirstByte() }
             val first = buf.copyOf(firstLen)
             // The tee copies exactly what the client is sent, so a complete run is the byte total a later Range can use.
-            var tee: TeeFill? = cache?.openTee(token)
-            if (tee?.write(first, 0, first.size) == false) tee = null
+            val holder = TeeHolder(cache?.openTee(token))
+            if (holder.tee?.write(first, 0, first.size) == false) holder.tee = null
             dlnaHeaders(call, entry)
             out.status = 200
             try {
@@ -69,67 +103,75 @@ internal class PipeTee(
                         writeFully(first, 0, first.size)
                         out.bytes += first.size
                         flush()
-                        // Nanotime at which the read now in progress began, 0 while none is. Time the speaker takes to
-                        // accept bytes (a pause) is not counted: only a read that waits on ffmpeg is.
-                        val readSince = AtomicLong(0)
-                        coroutineScope {
-                            val watchdog = launch {
-                                while (true) {
-                                    delay(stallCheckMs)
-                                    val since = readSince.get()
-                                    if (since != 0L && System.nanoTime() - since > TimeUnit.MILLISECONDS.toNanos(stallTimeoutMs)) {
-                                        out.note = "ffmpeg stalled for $stallTimeoutMs ms"
-                                        proc.destroyForcibly() // the read below ends, the answer closes, the speaker sees the end
-                                        return@launch
-                                    }
-                                }
-                            }
-                            while (true) {
-                                // file writes stay on the IO dispatcher, never on the Ktor event loop
-                                val n = withContext(Dispatchers.IO) {
-                                    readSince.set(System.nanoTime())
-                                    val k = try {
-                                        stdout.read(buf)
-                                    } finally {
-                                        readSince.set(0)
-                                    }
-                                    val t = tee
-                                    if (t != null) {
-                                        if (k > 0) {
-                                            if (!t.write(buf, 0, k)) tee = null
-                                        } else if (k < 0) {
-                                            // End of stream: register the complete run BEFORE the body ends, so a Range
-                                            // that follows the last byte already finds it. Only a clean exit counts.
-                                            val clean = runCatching { proc.waitFor(2, TimeUnit.SECONDS) && proc.exitValue() == 0 }
-                                                .getOrDefault(false)
-                                            if (clean) t.complete() else t.abort()
-                                            tee = null
-                                        }
-                                    }
-                                    k
-                                }
-                                if (n < 0) break
-                                writeFully(buf, 0, n)
-                                out.bytes += n
-                                flush()
-                            }
-                            watchdog.cancel()
-                        }
+                        pumpAndTee(this, proc, stdout, buf, holder, out)
                     } catch (e: Throwable) {
                         e.rethrowIfCancellation()
                         // a write failure is the client hanging up; the finally below kills ffmpeg
                         out.note = "client closed: ${e.javaClass.simpleName}"
                     } finally {
-                        tee?.abort()
+                        holder.tee?.abort()
                         killAndWait(proc)
                     }
                 }
             } finally {
-                tee?.abort()
+                holder.tee?.abort()
             }
             return null
         } finally {
             killAndWait(proc)
+        }
+    }
+
+    /**
+     * Copies [stdout] to [channel] until it ends, teeing the same bytes into [holder]'s cache fill, with the stall
+     * watchdog running beside the read. A stall kills [proc], which ends the read.
+     */
+    private suspend fun pumpAndTee(
+        channel: ByteWriteChannel,
+        proc: Process,
+        stdout: InputStream,
+        buf: ByteArray,
+        holder: TeeHolder,
+        out: Outcome,
+    ) {
+        val stall = StallWatchdog(stallTimeoutMs, stallCheckMs)
+        coroutineScope {
+            val watchdog = launch {
+                stall.watch {
+                    out.note = "ffmpeg stalled for $stallTimeoutMs ms"
+                    proc.destroyForcibly() // the read below ends, the answer closes, the speaker sees the end
+                }
+            }
+            while (true) {
+                // file writes stay on the IO dispatcher, never on the Ktor event loop
+                val n = withContext(Dispatchers.IO) {
+                    stall.readStarted()
+                    val k = try {
+                        stdout.read(buf)
+                    } finally {
+                        stall.readEnded()
+                    }
+                    val t = holder.tee
+                    if (t != null) {
+                        if (k > 0) {
+                            if (!t.write(buf, 0, k)) holder.tee = null
+                        } else if (k < 0) {
+                            // End of stream: register the complete run BEFORE the body ends, so a Range
+                            // that follows the last byte already finds it. Only a clean exit counts.
+                            val clean = runCatching { proc.waitFor(2, TimeUnit.SECONDS) && proc.exitValue() == 0 }
+                                .getOrDefault(false)
+                            if (clean) t.complete() else t.abort()
+                            holder.tee = null
+                        }
+                    }
+                    k
+                }
+                if (n < 0) break
+                channel.writeFully(buf, 0, n)
+                out.bytes += n
+                channel.flush()
+            }
+            watchdog.cancel()
         }
     }
 
