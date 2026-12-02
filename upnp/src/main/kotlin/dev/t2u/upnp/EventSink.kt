@@ -11,3 +11,16 @@ fun interface EventSink {
 
 /** An [EventSink] that drops everything. */
 val NoEvents: EventSink = EventSink { _, _ -> }
+
+/**
+ * Reports an event and swallows an exception from the sink, so a failing sink never breaks its caller. It is the catch
+ * the call sites write by hand today (`Exception`, not `Throwable`: an Error still goes on). [EventSink.event] is not
+ * suspending, so there is no cancellation to pass on.
+ */
+fun EventSink.safeEvent(kind: String, fields: Map<String, Any?>) {
+    try {
+        event(kind, fields)
+    } catch (_: Exception) {
+        // an event sink must not break its caller
+    }
+}
