@@ -52,7 +52,7 @@ internal suspend fun PipeLauncher.startOwned(args: List<String>): Process {
 
 /**
  * The failure detail of an attempt whose ffmpeg could not be started. Fixed text and the exception's class only: the
- * message of the IOException ProcessBuilder throws holds the binary's path (PARITY adaptation 77), and the text must not
+ * message of the IOException ProcessBuilder throws holds the binary's path, and the text must not
  * match [isUpstreamRefusal], so a launch failure never ends the cast as a refusal.
  */
 internal fun ffmpegStartFailure(e: IOException): String = "ffmpeg could not be started (${e.javaClass.simpleName})"
@@ -121,35 +121,35 @@ internal class PipeTee(
                                     }
                                 }
                             }
-                        while (true) {
-                            // file writes stay on the IO dispatcher, never on the Ktor event loop
-                            val n = withContext(Dispatchers.IO) {
-                                readSince.set(System.nanoTime())
-                                val k = try {
-                                    stdout.read(buf)
-                                } finally {
-                                    readSince.set(0)
-                                }
-                                val t = tee
-                                if (t != null) {
-                                    if (k > 0) {
-                                        if (!t.write(buf, 0, k)) tee = null
-                                    } else if (k < 0) {
-                                        // End of stream: register the complete run BEFORE the body ends, so a Range
-                                        // that follows the last byte already finds it. Only a clean exit counts.
-                                        val clean = runCatching { proc.waitFor(2, TimeUnit.SECONDS) && proc.exitValue() == 0 }
-                                            .getOrDefault(false)
-                                        if (clean) t.complete() else t.abort()
-                                        tee = null
+                            while (true) {
+                                // file writes stay on the IO dispatcher, never on the Ktor event loop
+                                val n = withContext(Dispatchers.IO) {
+                                    readSince.set(System.nanoTime())
+                                    val k = try {
+                                        stdout.read(buf)
+                                    } finally {
+                                        readSince.set(0)
                                     }
+                                    val t = tee
+                                    if (t != null) {
+                                        if (k > 0) {
+                                            if (!t.write(buf, 0, k)) tee = null
+                                        } else if (k < 0) {
+                                            // End of stream: register the complete run BEFORE the body ends, so a Range
+                                            // that follows the last byte already finds it. Only a clean exit counts.
+                                            val clean = runCatching { proc.waitFor(2, TimeUnit.SECONDS) && proc.exitValue() == 0 }
+                                                .getOrDefault(false)
+                                            if (clean) t.complete() else t.abort()
+                                            tee = null
+                                        }
+                                    }
+                                    k
                                 }
-                                k
+                                if (n < 0) break
+                                writeFully(buf, 0, n)
+                                out.bytes += n
+                                flush()
                             }
-                            if (n < 0) break
-                            writeFully(buf, 0, n)
-                            out.bytes += n
-                            flush()
-                        }
                             watchdog.cancel()
                         }
                     } catch (e: CancellationException) {

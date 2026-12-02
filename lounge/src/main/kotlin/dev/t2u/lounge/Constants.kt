@@ -5,9 +5,11 @@ package dev.t2u.lounge
 // (MIT, Copyright (c) Patrick Kan).
 //
 // Protocol-risk constraint: the YouTube lounge protocol is undocumented and can
-// change without notice, so every protocol constant (URLs, bind parameters, device info, client
-// themes, player status codes, store keys, timeouts, user agent) lives in this one file. A protocol
-// change is a one-file diff.
+// change without notice, so most protocol constants (URLs, bind parameters, device info, client
+// themes, player status codes, store keys, timeouts, user agent) live in this file. A few stay next to
+// their only user: SessionTypes (farewell, minimum stream and reader-death limits), YouTubeApp (pid and pairing-code
+// shapes, the volume send key, the play-on-phone disconnect behavior), Session (the pairing-code shape),
+// SessionSendQueue (the coalesced names) and LoungeLog (the log size limits).
 
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive

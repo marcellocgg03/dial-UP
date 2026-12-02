@@ -25,8 +25,9 @@ private const val REPORT_WHERE = "restart-prompt"
 const val NOTICE_MS = 10_000L
 
 /**
- * The settings a running bridge reads only at its start: the [SettingKey] entries with `needsRestart` (prefetch, gapless and the
- * forced output format). Keep the two in step.
+ * The settings a running bridge reads only at its start and the app compares on open: prefetch, gapless and the forced output
+ * format. The name prefix and a rename also need a restart ([SettingKey]) but are not compared here; they raise the restart card
+ * when they change.
  */
 data class RestartFields(val gapless: Boolean, val outputFormat: String, val prefetch: Boolean = true)
 

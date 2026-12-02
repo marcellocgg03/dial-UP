@@ -46,43 +46,6 @@ private const val VERSION_REREAD_TIMEOUT_MS = 10_000L
  */
 data class YtDlpCheck(val current: String?, val latest: String?, val channel: String, val available: Boolean?)
 
-/**
- * Whether [latest] is a newer yt-dlp version than [current]. Versions are dotted numbers (2026.11.01, or 2026.11.07.021234
- * for nightly builds) compared part by part; anything that does not parse counts as newer when it differs. An unknown
- * [current] is older than any [latest].
- */
-fun ytdlpNewer(latest: String, current: String?): Boolean {
-    if (current == null) return true
-    val a = latest.trim().split('.').map { it.toLongOrNull() }
-    val b = current.trim().split('.').map { it.toLongOrNull() }
-    if (a.any { it == null } || b.any { it == null }) return latest.trim() != current.trim()
-    for (i in 0 until maxOf(a.size, b.size)) {
-        val x = a.getOrNull(i) ?: 0L
-        val y = b.getOrNull(i) ?: 0L
-        if (x != y) return x > y
-    }
-    return false
-}
-
-/**
- * Whether [version] is a nightly build: nightly tags carry a six-digit time part after the date (`2026.11.07.021234`), stable
- * tags are the plain date (`2026.11.01`). An unreadable or missing version is not taken for a nightly.
- */
-fun isNightlyVersion(version: String?): Boolean {
-    val parts = version?.trim()?.split('.') ?: return false
-    return parts.size >= 4 && parts[3].length == 6 && parts.all { p -> p.isNotEmpty() && p.all { it.isDigit() } }
-}
-
-/**
- * Whether installing [latest] from [channel] changes anything: it does when it is newer ([ytdlpNewer]), and also when the
- * channel is not the one the installed [current] build came from. Leaving nightly for stable looks like a downgrade by
- * number, but it is the author's choice of channel, so it counts as available.
- */
-fun ytdlpAvailable(latest: String, current: String?, channel: String): Boolean {
-    if (ytdlpNewer(latest, current)) return true
-    return current != null && latest.trim() != current.trim() && isNightlyVersion(current) != (channel == "nightly")
-}
-
 /** What one update attempt did. [before] and [after] are yt-dlp versions (null when unreadable); [error] is redacted. */
 data class YtDlpUpdateOutcome(
     val ok: Boolean,
@@ -211,9 +174,8 @@ class YtDlpUpdater(
         val current = runCatching { gateway.version() }.getOrNull()
         val latest = try {
             gateway.latestVersion(chosen)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Throwable) {
+        } catch (e: Throwable) {
+            e.rethrowIfCancellation()
             null
         }
         YtDlpCheck(current, latest, chosen, latest?.let { ytdlpAvailable(it, current, chosen) })
@@ -289,9 +251,8 @@ class YtDlpUpdater(
     suspend fun version(): String? = withContext(dispatcher) {
         try {
             gateway.version()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Throwable) {
+        } catch (e: Throwable) {
+            e.rethrowIfCancellation()
             null
         }
     }
@@ -323,32 +284,15 @@ class YtDlpUpdater(
         virtualNow += ms
     }
 
-    private fun isBusy(): Boolean = try {
-        busy()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: Throwable) {
-        false
-    }
+    private fun isBusy(): Boolean = guarded({ false }) { busy() }
 
-    private fun isAutoEnabled(): Boolean = try {
-        autoEnabled()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: Throwable) {
-        false // unreadable setting: no download without the user's consent
-    }
+    // unreadable setting: no download without the user's consent
+    private fun isAutoEnabled(): Boolean = guarded({ false }) { autoEnabled() }
 
     /** SKIPPED "off" was announced for the current stretch of the switch being off. */
     private var offAnnounced = false
 
-    private fun isCasting(): Boolean = try {
-        casting()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: Throwable) {
-        false
-    }
+    private fun isCasting(): Boolean = guarded({ false }) { casting() }
 
     /** Why an update must wait now ("casting" before "busy"), or null when the way is clear. */
     private fun postponeReason(): String? = when {
@@ -357,35 +301,18 @@ class YtDlpUpdater(
         else -> null
     }
 
-    private fun wall(): Long = try {
-        wallMs()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: Throwable) {
-        System.currentTimeMillis()
-    }
+    private fun wall(): Long = guarded({ System.currentTimeMillis() }) { wallMs() }
 
     /** The persisted record; null without a store, the empty record when the store throws. */
     private fun loadRecord(): YtDlpRecord? {
         val store = record ?: return null
-        return try {
-            store.load()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Throwable) {
-            YtDlpRecord()
-        }
+        return guarded({ YtDlpRecord() }) { store.load() }
     }
 
     private fun saveRecord(r: YtDlpRecord) {
         val store = record ?: return
-        try {
-            store.save(r)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Throwable) {
-            // a failing record file must not stop an update
-        }
+        // a failing record file must not stop an update
+        guarded({}) { store.save(r) }
     }
 
     /** null when an update is due by [rec]; else "recent" (a success is too fresh) or "retry-wait" (an attempt is). */
@@ -529,21 +456,11 @@ class YtDlpUpdater(
         }
     }
 
-    private fun chosenChannel(): String = try {
-        channel().takeIf { it in YTDLP_CHANNELS } ?: YTDLP_DEFAULT_CHANNEL
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: Throwable) {
-        YTDLP_DEFAULT_CHANNEL
-    }
+    private fun chosenChannel(): String =
+        guarded({ YTDLP_DEFAULT_CHANNEL }) { channel().takeIf { it in YTDLP_CHANNELS } ?: YTDLP_DEFAULT_CHANNEL }
 
     private fun deliver(event: Map<String, Any?>) {
-        try {
-            onEvent(event)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Throwable) {
-            // a broken evidence sink must not end the loop
-        }
+        // a broken evidence sink must not end the loop
+        guarded({}) { onEvent(event) }
     }
 }
