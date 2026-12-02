@@ -105,7 +105,7 @@ class YtDlpUpdateJobService : JobService() {
             YtDlpJobAction.OFFLINE -> {
                 val updater = YtDlpUpdater(
                     gateway = AndroidYtDlpGateway(applicationContext, log),
-                    channel = { settings.data.value.ytdlpChannel ?: loadAppConfig(filesDir).config.ytdlpChannel },
+                    channel = { effectiveYtdlpChannel(filesDir, settings.data.value) },
                     onEvent = { log.event("ytdlp-update", it) },
                     record = YtDlpRecords.of(applicationContext),
                 )
