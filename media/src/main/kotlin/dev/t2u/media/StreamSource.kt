@@ -19,7 +19,8 @@ sealed interface StreamSource {
 
     /**
      * A cast video: the server resolves [entry]'s ID through its [VideoResolver] when the speaker asks, and
-     * runs the attempt ladder (YouTube URL, then a fresh extraction) before answering 502.
+     * runs the attempt ladder before answering 502: the feed relay when the server has one, YouTube's URL, a fresh
+     * extraction, then the yt-dlp download when a file builder is set (a source already downloaded goes first).
      */
     data class VideoPipe(val entry: VideoEntry) : StreamSource
 
