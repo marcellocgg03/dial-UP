@@ -27,9 +27,10 @@ import dev.t2u.upnp.buildDidl
 import dev.t2u.upnp.cleanSpeakerText
 import dev.t2u.upnp.fetchDescription
 import dev.t2u.upnp.parseSink
+import dev.t2u.upnp.rethrowIfCancellation
+import dev.t2u.upnp.safeEvent
 import dev.t2u.upnp.speakerFailureText
 import dev.t2u.upnp.summarizeDidl
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -333,9 +334,8 @@ class Renderer(
         if (idleWatch?.isActive == true || destroyed) return
         val ms = try {
             deps.idleDisconnectMs()
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
+            e.rethrowIfCancellation()
             0L
         }
         if (ms <= 0L) return
@@ -349,9 +349,8 @@ class Renderer(
             try {
                 receiver?.endCast("paused for ${ms / 60_000} min")
                 note("info", "idle endCast returned after ${deps.clock() - startedAt} ms, status $status")
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: Exception) {
+                e.rethrowIfCancellation()
                 note("warn", "Ending an idle cast failed (${e.javaClass.simpleName})")
             }
             // endCast can return without ending anything (receiver not running, no session) and nothing re-arms this watch:
@@ -360,9 +359,8 @@ class Renderer(
                 note("warn", "the idle cast was still paused after ending it: resetting the player")
                 try {
                     reset()
-                } catch (e: CancellationException) {
-                    throw e
                 } catch (e: Exception) {
+                    e.rethrowIfCancellation()
                     note("warn", "Resetting an idle cast failed (${e.javaClass.simpleName})")
                 }
             }
@@ -433,9 +431,8 @@ class Renderer(
             // Removed while the receiver was starting: do not leave it running.
             try {
                 rec.stop()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                e.rethrowIfCancellation()
                 // best effort
             }
             return false
@@ -460,9 +457,8 @@ class Renderer(
         val rec = receiver ?: return
         try {
             rec.rename(shown)
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
+            e.rethrowIfCancellation()
             note("warn", "Cast receiver could not take the new name (${e.javaClass.simpleName})")
         }
     }
@@ -476,9 +472,8 @@ class Renderer(
         if (destroyed) return emptyList()
         return try {
             rec.pairingCodes()
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
+            e.rethrowIfCancellation()
             note("warn", "Pairing codes failed (${e.javaClass.simpleName})")
             emptyList()
         }
@@ -556,7 +551,7 @@ class Renderer(
                 note("info", "Cast receiver \"${options.name}\" started again on $ip:$port")
                 true
             } catch (e: Exception) {
-                if (e is CancellationException) throw e
+                e.rethrowIfCancellation()
                 runCatching { rec?.stop() }
                 nextReviveAt = now + RendererRegistry.RETRY_FAILED_MS
                 note(
@@ -591,9 +586,8 @@ class Renderer(
                 try {
                     val rec = receiver
                     if (rec != null && rec.status == "running") rec.stop()
-                } catch (e: CancellationException) {
-                    throw e
                 } catch (e: Exception) {
+                    e.rethrowIfCancellation()
                     note("warn", "Error stopping receiver: ${e.message}")
                 } finally {
                     receiver = null
@@ -710,9 +704,8 @@ class Renderer(
             if ((video.context?.index ?: -1) < 0 && queue.autoplayMode == AutoplayMode.ENABLED && queue.autoplay == null) {
                 try {
                     queue.refreshAfterHop()
-                } catch (e: CancellationException) {
-                    throw e
                 } catch (e: Exception) {
+                    e.rethrowIfCancellation()
                     note("debug", "Looking up the video after ${video.id} failed: ${e.message ?: e::class.java.simpleName}")
                 }
                 if (superseded(seq) || queue.current?.id != video.id || status != PlayerStatus.STOPPED) return@launch
@@ -820,9 +813,8 @@ class Renderer(
             adopted = true
             noteSent(item, video, startPlaying)
             return LoadResult.Started
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
+            e.rethrowIfCancellation()
             if (startingSpeaker && !superseded(seq) && config.outputFormat == "streaming" && prepared?.format == "adts") {
                 note("warn", "Renderer rejected adts (${speakerFailureText(e)}) - trying mp3")
                 releaseStream(prepared.current)
@@ -986,9 +978,8 @@ class Renderer(
         while (true) {
             try {
                 return buildItem(video, position, info, fmt, address, forceOffset, offsetOnly)
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: Exception) {
+                e.rethrowIfCancellation()
                 val next = formats.nextAfter(fmt, info.mime)
                 if (next == null) throw e
                 note("warn", "Preparing $fmt failed (${e.message}) - trying $next")
@@ -1300,9 +1291,8 @@ class Renderer(
             receiver?.endCast("the Sonos group broke up")
             // endCast does nothing when no sender is connected
             if (casting) reset()
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
+            e.rethrowIfCancellation()
             note("warn", "Ending the group's cast failed (${e.javaClass.simpleName})")
         }
         clearSpeaker()
@@ -1340,9 +1330,8 @@ class Renderer(
                 // The track is gone from our side either way; the speaker may still hold it.
                 if (!overtaken()) forgetTrack()
             }
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
+            e.rethrowIfCancellation()
             note("warn", "clear failed: ${speakerFailureText(e)}")
         }
         // The clear has returned (it never waits for this); a URI that was still on its way at the speaker is looked for afterwards.
@@ -2313,13 +2302,10 @@ class Renderer(
      * not clipped, the rest of it is the app's own wording.
      */
     private fun note(level: String, message: String, vararg fields: Pair<String, Any?>) {
-        try {
-            deps.events.event(
-                "renderer",
-                mapOf<String, Any?>("level" to level, "speaker" to cleanSpeakerText(description?.friendlyName ?: address), "message" to message) + fields,
-            )
-        } catch (_: Exception) {
-            // an event sink must not break playback
-        }
+        // an event sink must not break playback
+        deps.events.safeEvent(
+            "renderer",
+            mapOf<String, Any?>("level" to level, "speaker" to cleanSpeakerText(description?.friendlyName ?: address), "message" to message) + fields,
+        )
     }
 }
