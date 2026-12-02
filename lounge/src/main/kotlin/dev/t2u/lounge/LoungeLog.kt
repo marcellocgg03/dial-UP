@@ -8,6 +8,7 @@ package dev.t2u.lounge
 // which scrubbed the recorded fixtures with the same rules.
 
 import dev.t2u.upnp.EventSink
+import dev.t2u.upnp.safeEvent
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -123,11 +124,8 @@ class LoungeLog(private val sink: EventSink, private val theme: String, private 
     }
 
     private fun emit(kind: String, fields: Map<String, Any?>) {
-        try {
-            sink.event(kind, if (speaker == null) fields else fields + ("speaker" to speaker))
-        } catch (_: Exception) {
-            // logging must never break the session
-        }
+        // logging must never break the session
+        sink.safeEvent(kind, if (speaker == null) fields else fields + ("speaker" to speaker))
     }
 
     private fun clip(s: String): String =

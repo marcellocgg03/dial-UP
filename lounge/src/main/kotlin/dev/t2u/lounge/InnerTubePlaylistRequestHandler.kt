@@ -8,10 +8,11 @@ package dev.t2u.lounge
 // Constants.kt (InnerTubeEndpoints, InnerTubeConstants) and the response is read with tolerant JsonElement helpers.
 
 import dev.t2u.upnp.EventSink
+import dev.t2u.upnp.rethrowIfCancellation
+import dev.t2u.upnp.safeEvent
 import dev.t2u.upnp.NoEvents
 import dev.t2u.upnp.objectOrNull
 import dev.t2u.upnp.stringOrNull
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -115,9 +116,8 @@ class InnerTubePlaylistRequestHandler(
                 )
             }
             result
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
+            e.rethrowIfCancellation()
             // Class name only: a parser's message can quote the response body.
             log("innertubeFailed", target, "error" to (e::class.simpleName ?: "Exception"))
             empty
@@ -145,11 +145,8 @@ class InnerTubePlaylistRequestHandler(
     }
 
     private fun log(type: String, target: Video, vararg fields: Pair<String, Any?>) {
-        try {
-            events.event("lounge", mapOf<String, Any?>("type" to type, "videoId" to target.id) + fields)
-        } catch (_: Exception) {
-            // An event sink must not break playback.
-        }
+        // An event sink must not break playback.
+        events.safeEvent("lounge", mapOf<String, Any?>("type" to type, "videoId" to target.id) + fields)
     }
 
     private fun buildBody(target: Video, visitor: String): JsonObject {

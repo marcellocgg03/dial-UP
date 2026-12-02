@@ -3,6 +3,7 @@ package dev.t2u.lounge
 // The outgoing half of a lounge session (Session.js sendMessage and its queue): messages leave one at a time, in order,
 // with the AID and offset of the bind session. Split out of Session.kt; Session keeps the lifecycle and the tokens.
 
+import dev.t2u.upnp.rethrowIfCancellation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -213,7 +214,7 @@ internal class SessionSendQueue(
                 } catch (r: Exception) {
                     // a caller outside the cancelled scope must get its answer too
                     task.result.complete(false)
-                    if (r is CancellationException) throw r
+                    r.rethrowIfCancellation()
                     return
                 }
             }

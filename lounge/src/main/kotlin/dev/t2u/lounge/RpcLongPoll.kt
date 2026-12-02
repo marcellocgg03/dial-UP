@@ -3,7 +3,7 @@ package dev.t2u.lounge
 // The incoming half of a lounge session (RPCConnection.js): the RPC long-poll GET, its reader, reopening the stream and
 // riding out a network outage. Split out of Session.kt; Session keeps the lifecycle, the tokens and the pairing.
 
-import kotlinx.coroutines.CancellationException
+import dev.t2u.upnp.rethrowIfCancellation
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -162,7 +162,7 @@ internal class RpcLongPoll(
             try {
                 readStream(opened.response, handle)
             } catch (e: Throwable) {
-                if (e is CancellationException) throw e
+                e.rethrowIfCancellation()
                 death = e
             }
             currentCoroutineContext().ensureActive()
@@ -189,7 +189,7 @@ internal class RpcLongPoll(
                             try {
                                 refreshToken()
                             } catch (r: Exception) {
-                                if (r is CancellationException) throw r
+                                r.rethrowIfCancellation()
                                 // refreshLoungeToken already ended the session and called onTerminate
                             }
                         }
@@ -210,14 +210,14 @@ internal class RpcLongPoll(
             opened = try {
                 openRpcRidingOutOutage(handle)
             } catch (e: Exception) {
-                if (e is CancellationException) throw e
+                e.rethrowIfCancellation()
                 if (current !== handle) return
                 log.error("rpc-connect", e)
                 scope.launch {
                     try {
                         refreshToken()
                     } catch (r: Exception) {
-                        if (r is CancellationException) throw r
+                        r.rethrowIfCancellation()
                         // refreshLoungeToken already ended the session and called onTerminate
                     }
                 }
@@ -232,7 +232,7 @@ internal class RpcLongPoll(
             try {
                 endSession(error)
             } catch (e: Exception) {
-                if (e is CancellationException) throw e
+                e.rethrowIfCancellation()
                 // the session already reports its own end
             }
         }
@@ -279,7 +279,7 @@ internal class RpcLongPoll(
                                 try {
                                     log.raw(payload)
                                 } catch (e: Throwable) {
-                                    if (e is CancellationException) throw e
+                                    e.rethrowIfCancellation()
                                     problem("raw", "payload not logged", e)
                                 }
                                 try {
@@ -289,7 +289,7 @@ internal class RpcLongPoll(
                                         deliver(batch)
                                     }
                                 } catch (e: Throwable) {
-                                    if (e is CancellationException) throw e
+                                    e.rethrowIfCancellation()
                                     problem("deliver", "payload dropped", e)
                                 }
                             }

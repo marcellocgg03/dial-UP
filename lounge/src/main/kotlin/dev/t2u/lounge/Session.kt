@@ -8,7 +8,7 @@ package dev.t2u.lounge
 // reads protocol constants from Constants.kt and (from the logging step on) reports every message through LoungeLog.
 
 import dev.t2u.upnp.EventSink
-import kotlinx.coroutines.CancellationException
+import dev.t2u.upnp.rethrowIfCancellation
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -99,7 +99,7 @@ class Session(
         try {
             connect(useStore = true)
         } catch (e: Exception) {
-            if (e is CancellationException) throw e
+            e.rethrowIfCancellation()
             val error = SessionException("(${client.displayName}) Failed to establish session", e)
             end()
             throw error
@@ -144,7 +144,7 @@ class Session(
                     JsonObject(mapOf("deviceId" to JsonPrimitive(bind.id), "screenId" to JsonPrimitive(screenId))),
                 )
             } catch (e: Exception) {
-                if (e is CancellationException) throw e
+                e.rethrowIfCancellation()
                 // a store that cannot write is the store's problem; the session works without it
             }
         }
@@ -211,7 +211,7 @@ class Session(
                     sendQueue.withSendLock { sendQueue.postUnqueued(listOf(OutgoingMessage.loungeScreenDisconnected())) }
                 }
             } catch (e: Exception) {
-                if (e is CancellationException) throw e
+                e.rethrowIfCancellation()
                 // the lounge may not be reachable any more; we are quitting anyway
             }
         } finally {
@@ -239,14 +239,14 @@ class Session(
                     try {
                         connect(useStore = false)
                     } catch (e: Exception) {
-                        if (e is CancellationException) throw e
+                        e.rethrowIfCancellation()
                         throw SessionException("(${client.displayName}) Error while refreshing lounge token", e)
                     }
                     // before the lock is released, so a send waiting for it already sees the new epoch and goes out without its AID
                     sendQueue.nextEpoch()
                 }
             } catch (e: Exception) {
-                if (e is CancellationException) throw e
+                e.rethrowIfCancellation()
                 old?.close()
                 end(e)
                 throw e
@@ -273,7 +273,7 @@ class Session(
                 try {
                     refreshLoungeToken()
                 } catch (e: Exception) {
-                    if (e is CancellationException) throw e
+                    e.rethrowIfCancellation()
                     // refreshLoungeToken already ended the session and called onTerminate
                 }
             }
@@ -442,7 +442,7 @@ class Session(
         try {
             onMessages(messages, this)
         } catch (e: Exception) {
-            if (e is CancellationException) throw e
+            e.rethrowIfCancellation()
             log.error("onMessages", e)
         }
     }

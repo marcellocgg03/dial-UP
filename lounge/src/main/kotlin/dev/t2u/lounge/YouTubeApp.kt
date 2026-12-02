@@ -8,6 +8,8 @@ package dev.t2u.lounge
 // ones. A few names are also matched in Playlist, SessionSendQueue, Session, BindParams and LoungeLog.
 
 import dev.t2u.upnp.EventSink
+import dev.t2u.upnp.rethrowIfCancellation
+import dev.t2u.upnp.safeEvent
 import dev.t2u.upnp.NoEvents
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -169,9 +171,8 @@ class YouTubeApp(
                         try {
                             session.begin()
                             null
-                        } catch (e: CancellationException) {
-                            throw e
                         } catch (e: Exception) {
+                            e.rethrowIfCancellation()
                             e
                         }
                     }
@@ -256,9 +257,8 @@ class YouTubeApp(
             try {
                 out.add(PairingCode(client.displayName, session.requestPairingCode()))
                 note("pairingCode", "client" to client.displayName, "result" to "ok")
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: Exception) {
+                e.rethrowIfCancellation()
                 note("pairingCode", "client" to client.displayName, "result" to (e::class.simpleName ?: "Throwable"))
             }
         }
@@ -287,9 +287,8 @@ class YouTubeApp(
         lastNav = null
         try {
             player.reset()
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
+            e.rethrowIfCancellation()
             problem("reset", e)
         }
         for (session in sessions.values) {
@@ -301,9 +300,8 @@ class YouTubeApp(
                 async {
                     try {
                         session.end()
-                    } catch (e: CancellationException) {
-                        throw e
                     } catch (e: Exception) {
+                        e.rethrowIfCancellation()
                         problem("end", e)
                     }
                 }
@@ -320,9 +318,8 @@ class YouTubeApp(
         scope.launch {
             try {
                 stop(error)
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: Exception) {
+                e.rethrowIfCancellation()
                 problem("terminate", e)
             }
         }
@@ -400,9 +397,8 @@ class YouTubeApp(
                     lastNav = null
                     try {
                         player.reset()
-                    } catch (e: CancellationException) {
-                        throw e
                     } catch (e: Exception) {
+                        e.rethrowIfCancellation()
                         problem("reset", e)
                     }
                 }
@@ -417,9 +413,8 @@ class YouTubeApp(
             post(session, listOf(OutgoingMessage.loungeScreenDisconnected()))
             try {
                 player.reset()
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: Exception) {
+                e.rethrowIfCancellation()
                 problem("reset", e)
             }
             for (sender in dropped) safely { onSenderDisconnect(sender, false) }
@@ -477,9 +472,8 @@ class YouTubeApp(
             for (message in batch) {
                 try {
                     handleIncomingMessage(message, session)
-                } catch (e: CancellationException) {
-                    throw e
                 } catch (e: Exception) {
+                    e.rethrowIfCancellation()
                     // one bad message must not cost the rest of its batch
                     problem("message:${message.name.take(40)}", e)
                 }
@@ -903,9 +897,8 @@ class YouTubeApp(
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
                 session.sendMessage(messages, deferKey, deferMs)
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: Exception) {
+                e.rethrowIfCancellation()
                 problem("send", e)
             }
         }
@@ -914,19 +907,15 @@ class YouTubeApp(
     private inline fun safely(block: () -> Unit) {
         try {
             block()
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
+            e.rethrowIfCancellation()
             problem("callback", e)
         }
     }
 
     private fun note(type: String, vararg fields: Pair<String, Any?>) {
-        try {
-            sink.event("lounge-app", mapOf<String, Any?>("type" to type) + fields)
-        } catch (_: Exception) {
-            // an event sink must not break the app
-        }
+        // an event sink must not break the app
+        sink.safeEvent("lounge-app", mapOf<String, Any?>("type" to type) + fields)
     }
 
     private fun problem(where: String, e: Throwable) {
