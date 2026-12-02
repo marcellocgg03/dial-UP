@@ -46,7 +46,8 @@ import kotlinx.coroutines.flow.stateIn
 
 /**
  * What the screen collects: a process singleton (like [AppSettings]) that turns the service-side
- * state in [ServiceHub] into flows the UI can follow. The UI never reaches into the service itself.
+ * state in [ServiceHub] into flows the UI can follow. It reaches the service only through [ServiceHub]; it also adds the
+ * pinned and unpinned speaker events to the running service's log.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AppModel private constructor(context: Context) {
