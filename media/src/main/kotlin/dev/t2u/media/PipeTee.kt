@@ -7,7 +7,6 @@ import io.ktor.server.response.respondBytesWriter
 import io.ktor.utils.io.writeFully
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -16,46 +15,10 @@ import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
-import java.util.concurrent.atomic.AtomicReference
 
 private const val PIPE_CHUNK = 16 * 1024
 private const val FIRST_BYTE_TIMEOUT_MS = 20_000L
-
-/** How long one read of ffmpeg's output may wait for bytes after the first one before the stream counts as stalled. */
-internal const val STALL_TIMEOUT_MS = 60_000L
 private const val STALL_CHECK_MS = 5_000L
-
-/** Kills [proc] and waits up to 2 s for it to be gone (Node `res.on('close', kill)`). */
-internal suspend fun killAndWait(proc: Process) {
-    withContext(NonCancellable + Dispatchers.IO) {
-        proc.destroyForcibly()
-        runCatching { proc.waitFor(2, TimeUnit.SECONDS) }
-    }
-}
-
-/**
- * Starts [args] and hands the process to the caller, or kills it when the caller is cancelled on the way. `withContext`
- * discards its result when the caller is cancelled as it resumes (even if the block itself cannot be cancelled), so a
- * process returned from it would have no owner. The block therefore leaves the process in a holder, and a cancellation that
- * arrives with the process already started kills it before it continues.
- */
-internal suspend fun PipeLauncher.startOwned(args: List<String>): Process {
-    val holder = AtomicReference<Process?>()
-    try {
-        withContext(Dispatchers.IO) { holder.set(start(args)) }
-    } catch (e: CancellationException) {
-        holder.get()?.let { killAndWait(it) }
-        throw e
-    }
-    return checkNotNull(holder.get()) { "the launcher returned no process" }
-}
-
-/**
- * The failure detail of an attempt whose ffmpeg could not be started. Fixed text and the exception's class only: the
- * message of the IOException ProcessBuilder throws holds the binary's path, and the text must not
- * match [isUpstreamRefusal], so a launch failure never ends the cast as a refusal.
- */
-internal fun ffmpegStartFailure(e: IOException): String = "ffmpeg could not be started (${e.javaClass.simpleName})"
 
 /**
  * One attempt's process for a live GET: starts it, waits for the first byte under a watchdog, then pumps stdout to
