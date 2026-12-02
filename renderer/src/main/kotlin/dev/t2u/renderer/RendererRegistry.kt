@@ -15,6 +15,7 @@ import dev.t2u.upnp.NoEvents
 import dev.t2u.upnp.isPrivateLanAddress
 import dev.t2u.upnp.maxAge
 import dev.t2u.upnp.rethrowIfCancellation
+import dev.t2u.upnp.safeEvent
 import dev.t2u.upnp.speakerFailureText
 import dev.t2u.upnp.udnFromUsn
 import kotlinx.coroutines.CancellationException
@@ -153,11 +154,8 @@ class RendererRegistry(
         fields["location"] = location
         fields["port"] = port
         if (reason != null) fields["reason"] = reason
-        try {
-            events.event("discovery", fields)
-        } catch (_: Exception) {
-            // an event sink must not throw; if it does, discovery goes on
-        }
+        // an event sink must not throw; if it does, discovery goes on
+        events.safeEvent("discovery", fields)
     }
 
     /** One `retry` event per attempt: [reason] failed (a setup) or terminated (a receiver), [outcome] added, failed, skipped or running. */
@@ -180,11 +178,8 @@ class RendererRegistry(
         if (attempt != null) fields["attempt"] = attempt
         fields["outcome"] = outcome
         if (error != null) fields["error"] = error
-        try {
-            events.event("retry", fields)
-        } catch (_: Exception) {
-            // an event sink must not throw
-        }
+        // an event sink must not throw
+        events.safeEvent("retry", fields)
     }
 
     /** Call with [lock] held. Keeps [skipped] within [MAX_SKIPPED]: when a new UDN would exceed it, the earliest retry goes. */
