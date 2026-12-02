@@ -2188,14 +2188,6 @@ class Renderer(
     }
 
     /**
-     * Does a stop seen on the speaker mean the track played to its end? Yes when the end cannot be told apart
-     * from a stop (length unknown, no position, the position never moved off the start: the old Node
-     * behaviour applies) or when the last polled position is within [TRACK_END_TOLERANCE_S] of the length.
-     */
-    private fun trackEnded(p: PollPosition?, startAt: Int): Boolean =
-        p == null || !p.reported || p.dur <= 1 || p.rel - startAt < 1 || p.rel >= p.dur - TRACK_END_TOLERANCE_S
-
-    /**
      * Moves the queue on after a track end. A playlist refresh in flight makes [next] a no-op, so the move waits
      * for it, bounded by [Config.queueSettleTimeoutMs] on the injected clock; a newer play, a stop or removal
      * that overtakes the wait ends it. When nothing could be advanced the player ends STOPPED, so the senders
