@@ -7,25 +7,15 @@ package dev.t2u.renderer
 // kept only so the Hidden section can show something the author recognises while the speaker is not running.
 
 import dev.t2u.lounge.PlayerStatus
-import dev.t2u.upnp.AtomicWriteOptions
 import dev.t2u.upnp.isPrivateLanAddress
 import dev.t2u.upnp.parseIpv4Literal
 import dev.t2u.upnp.stringOrNull
-import dev.t2u.upnp.writeTextAtomic
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
-import java.io.FileNotFoundException
-import java.io.IOException
-import java.nio.file.NoSuchFileException
 
 /** The hidden set never holds more than this many speakers (a damaged or runaway file cannot grow it). */
 const val MAX_HIDDEN = 128
@@ -96,8 +86,6 @@ class HiddenSpeakers(dataDir: File, private val warn: (String) -> Unit = {}) {
     suspend fun remove(udn: String): Boolean = store.change { it.remove(udn) != null }
 }
 
-private val prettyManualJson = Json { prettyPrint = true }
-
 /** The manual list never holds more than this many speakers (a damaged or runaway file cannot grow it). */
 const val MAX_MANUAL = 32
 
@@ -111,50 +99,40 @@ data class ManualSpeaker(val ip: String, val udn: String, val name: String, val 
  * [warn] receives one line per problem and is never used for control flow; nothing here throws on a bad file.
  */
 class ManualSpeakers(dataDir: File, private val warn: (String) -> Unit = {}) {
-    private val file = File(dataDir, "manual.json")
-    private val lock = Any()
-    private val items = LinkedHashMap<String, ManualSpeaker>()
-    private val writeMutex = Mutex()
-
     private val _entries = MutableStateFlow<List<ManualSpeaker>>(emptyList())
 
     /** The saved speakers in the order they were added; follows every add and remove. */
     val entries: StateFlow<List<ManualSpeaker>> = _entries.asStateFlow()
 
+    private val store = JsonKeyedStore<ManualSpeaker>(
+        dataDir,
+        "manual.json",
+        warn,
+        { e ->
+            JsonObject(
+                mapOf("ip" to JsonPrimitive(e.ip), "name" to JsonPrimitive(e.name), "location" to JsonPrimitive(e.location)),
+            )
+        },
+    ) { items -> _entries.value = items.values.toList() }
+
     /** Reads manual.json. A missing file is empty; anything unreadable is ignored with a warning. */
     fun load(): ManualSpeakers {
-        val loaded = LinkedHashMap<String, ManualSpeaker>()
-        try {
-            val data = Json.parseToJsonElement(file.readText())
-            if (data !is JsonObject) throw IllegalArgumentException("not a JSON object")
-            for ((udn, value) in data) {
-                val ip = (value as? JsonObject)?.stringOrNull("ip")
-                val name = (value as? JsonObject)?.stringOrNull("name")
-                val location = (value as? JsonObject)?.stringOrNull("location")
-                when {
-                    ip == null || name == null || location == null || udn.isEmpty() || location.isEmpty() ->
-                        warn("Ignoring entry '$udn' in $file: it needs a UDN and a string ip, name and location")
-                    !validAddress(ip) ->
-                        warn("Ignoring entry '$udn' in $file: '$ip' is not a private LAN IPv4 address")
-                    loaded.size >= MAX_MANUAL && udn !in loaded && loaded.values.none { it.ip == ip } ->
-                        warn("Ignoring entry '$udn' in $file: more than $MAX_MANUAL manual speakers")
-                    else -> {
-                        loaded.entries.removeIf { it.key == udn || it.value.ip == ip }
-                        loaded[udn] = ManualSpeaker(ip, udn, name, location)
-                    }
+        store.load { udn, value, loaded ->
+            val ip = (value as? JsonObject)?.stringOrNull("ip")
+            val name = (value as? JsonObject)?.stringOrNull("name")
+            val location = (value as? JsonObject)?.stringOrNull("location")
+            when {
+                ip == null || name == null || location == null || udn.isEmpty() || location.isEmpty() ->
+                    warn("Ignoring entry '$udn' in ${store.file}: it needs a UDN and a string ip, name and location")
+                !validAddress(ip) ->
+                    warn("Ignoring entry '$udn' in ${store.file}: '$ip' is not a private LAN IPv4 address")
+                loaded.size >= MAX_MANUAL && udn !in loaded && loaded.values.none { it.ip == ip } ->
+                    warn("Ignoring entry '$udn' in ${store.file}: more than $MAX_MANUAL manual speakers")
+                else -> {
+                    loaded.entries.removeIf { it.key == udn || it.value.ip == ip }
+                    loaded[udn] = ManualSpeaker(ip, udn, name, location)
                 }
             }
-        } catch (_: FileNotFoundException) {
-            // nothing saved yet
-        } catch (_: NoSuchFileException) {
-        } catch (e: Exception) {
-            warn("Ignoring unreadable $file: ${e.message}")
-            loaded.clear()
-        }
-        synchronized(lock) {
-            items.clear()
-            items.putAll(loaded)
-            publish()
         }
         return this
     }
@@ -164,25 +142,21 @@ class ManualSpeakers(dataDir: File, private val warn: (String) -> Unit = {}) {
      * the address is not a private LAN IPv4 literal or [MAX_MANUAL] other speakers are saved already.
      */
     suspend fun add(entry: ManualSpeaker): Boolean {
-        val refusal = synchronized(lock) {
+        var refusal: String? = null
+        val accepted = store.change { items ->
             val replaced = items.values.count { it.udn == entry.udn || it.ip == entry.ip }
             when {
-                !validAddress(entry.ip) -> "'${entry.ip}' is not a private LAN IPv4 address"
-                replaced == 0 && items.size >= MAX_MANUAL -> "$MAX_MANUAL renderers are saved already"
+                !validAddress(entry.ip) -> refusal = "'${entry.ip}' is not a private LAN IPv4 address"
+                replaced == 0 && items.size >= MAX_MANUAL -> refusal = "$MAX_MANUAL renderers are saved already"
                 else -> {
                     items.entries.removeIf { it.key == entry.udn || it.value.ip == entry.ip }
                     items[entry.udn] = entry
-                    publish()
-                    null
                 }
             }
+            refusal == null
         }
-        if (refusal != null) {
-            warn("Not saving '${entry.udn}': $refusal")
-            return false
-        }
-        persist()
-        return true
+        if (!accepted) warn("Not saving '${entry.udn}': $refusal")
+        return accepted
     }
 
     /** The address is re-checked here, so a damaged file or a careless caller cannot save an aim at a public address. */
@@ -192,46 +166,7 @@ class ManualSpeakers(dataDir: File, private val warn: (String) -> Unit = {}) {
     }
 
     /** Forgets [udn] and writes the file. False when it was not saved. */
-    suspend fun remove(udn: String): Boolean {
-        val removed = synchronized(lock) {
-            val had = items.remove(udn) != null
-            if (had) publish()
-            had
-        }
-        if (removed) persist()
-        return removed
-    }
-
-    /** Call with [lock] held. */
-    private fun publish() {
-        _entries.value = items.values.toList()
-    }
-
-    private suspend fun persist() {
-        // Several writes share one temp file, so run them one at a time; the snapshot is taken inside the mutex, so the last
-        // writer always writes every entry.
-        writeMutex.withLock {
-            val current = synchronized(lock) { items.values.toList() }
-            try {
-                withContext(Dispatchers.IO) {
-                    val json = JsonObject(
-                        current.associate { e ->
-                            e.udn to JsonObject(
-                                mapOf(
-                                    "ip" to JsonPrimitive(e.ip),
-                                    "name" to JsonPrimitive(e.name),
-                                    "location" to JsonPrimitive(e.location),
-                                ),
-                            )
-                        },
-                    )
-                    writeTextAtomic(file, prettyManualJson.encodeToString(JsonObject.serializer(), json), AtomicWriteOptions.RENDERER)
-                }
-            } catch (e: IOException) {
-                warn("Could not save $file: ${e.message}")
-            }
-        }
-    }
+    suspend fun remove(udn: String): Boolean = store.change { it.remove(udn) != null }
 }
 
 /**
@@ -257,8 +192,6 @@ fun savedSpeakerCards(saved: List<ManualSpeaker>, hidden: Set<String>, names: Ma
         )
     }
 
-private val prettyPinnedJson = Json { prettyPrint = true }
-
 /** The pinned set never holds more than this many speakers (a damaged or runaway file cannot grow it). */
 const val MAX_PINNED = 64
 
@@ -271,43 +204,29 @@ data class PinnedSpeaker(val udn: String, val name: String, val address: String)
  * nothing here throws on a bad file.
  */
 class PinnedSpeakers(dataDir: File, private val warn: (String) -> Unit = {}) {
-    private val file = File(dataDir, "pinned.json")
-    private val lock = Any()
-    private val items = LinkedHashMap<String, PinnedSpeaker>()
-    private val writeMutex = Mutex()
-
     private val _entries = MutableStateFlow<List<PinnedSpeaker>>(emptyList())
 
     /** The pinned speakers in the order they were pinned; follows every add and remove. */
     val entries: StateFlow<List<PinnedSpeaker>> = _entries.asStateFlow()
 
+    private val store = JsonKeyedStore<PinnedSpeaker>(
+        dataDir,
+        "pinned.json",
+        warn,
+        { e -> JsonObject(mapOf("name" to JsonPrimitive(e.name), "address" to JsonPrimitive(e.address))) },
+    ) { items -> _entries.value = items.values.toList() }
+
     /** Reads pinned.json. A missing file is empty; anything unreadable is ignored with a warning. */
     fun load(): PinnedSpeakers {
-        val loaded = LinkedHashMap<String, PinnedSpeaker>()
-        try {
-            val data = Json.parseToJsonElement(file.readText())
-            if (data !is JsonObject) throw IllegalArgumentException("not a JSON object")
-            for ((udn, value) in data) {
-                val name = (value as? JsonObject)?.stringOrNull("name")
-                val address = (value as? JsonObject)?.stringOrNull("address")
-                when {
-                    name == null || address == null || udn.isEmpty() ->
-                        warn("Ignoring entry '$udn' in $file: it needs a UDN and a string name and address")
-                    loaded.size >= MAX_PINNED -> warn("Ignoring entry '$udn' in $file: more than $MAX_PINNED pinned speakers")
-                    else -> loaded[udn] = PinnedSpeaker(udn, name, address)
-                }
+        store.load { udn, value, loaded ->
+            val name = (value as? JsonObject)?.stringOrNull("name")
+            val address = (value as? JsonObject)?.stringOrNull("address")
+            when {
+                name == null || address == null || udn.isEmpty() ->
+                    warn("Ignoring entry '$udn' in ${store.file}: it needs a UDN and a string name and address")
+                loaded.size >= MAX_PINNED -> warn("Ignoring entry '$udn' in ${store.file}: more than $MAX_PINNED pinned speakers")
+                else -> loaded[udn] = PinnedSpeaker(udn, name, address)
             }
-        } catch (_: FileNotFoundException) {
-            // nothing pinned yet
-        } catch (_: NoSuchFileException) {
-        } catch (e: Exception) {
-            warn("Ignoring unreadable $file: ${e.message}")
-            loaded.clear()
-        }
-        synchronized(lock) {
-            items.clear()
-            items.putAll(loaded)
-            publish()
         }
         return this
     }
@@ -317,56 +236,20 @@ class PinnedSpeakers(dataDir: File, private val warn: (String) -> Unit = {}) {
      * with a warning, when [MAX_PINNED] other speakers are pinned already.
      */
     suspend fun add(entry: PinnedSpeaker): Boolean {
-        val accepted = synchronized(lock) {
+        val accepted = store.change { items ->
             if (entry.udn !in items && items.size >= MAX_PINNED) {
                 false
             } else {
                 items[entry.udn] = entry
-                publish()
                 true
             }
         }
-        if (!accepted) {
-            warn("Not pinning '${entry.udn}': $MAX_PINNED speakers are pinned already")
-            return false
-        }
-        persist()
-        return true
+        if (!accepted) warn("Not pinning '${entry.udn}': $MAX_PINNED speakers are pinned already")
+        return accepted
     }
 
     /** Unpins [udn] and writes the file. False when it was not pinned. */
-    suspend fun remove(udn: String): Boolean {
-        val removed = synchronized(lock) {
-            val had = items.remove(udn) != null
-            if (had) publish()
-            had
-        }
-        if (removed) persist()
-        return removed
-    }
-
-    /** Call with [lock] held. */
-    private fun publish() {
-        _entries.value = items.values.toList()
-    }
-
-    private suspend fun persist() {
-        writeMutex.withLock {
-            val current = synchronized(lock) { items.values.toList() }
-            try {
-                withContext(Dispatchers.IO) {
-                    val json = JsonObject(
-                        current.associate { e ->
-                            e.udn to JsonObject(mapOf("name" to JsonPrimitive(e.name), "address" to JsonPrimitive(e.address)))
-                        },
-                    )
-                    writeTextAtomic(file, prettyPinnedJson.encodeToString(JsonObject.serializer(), json), AtomicWriteOptions.RENDERER)
-                }
-            } catch (e: IOException) {
-                warn("Could not save $file: ${e.message}")
-            }
-        }
-    }
+    suspend fun remove(udn: String): Boolean = store.change { it.remove(udn) != null }
 }
 
 /** An offline card for a pinned speaker that is not saved by address: shown, greyed, while the bridge's own list is not. */
