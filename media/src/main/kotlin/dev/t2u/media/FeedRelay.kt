@@ -8,7 +8,6 @@ import io.ktor.server.application.ApplicationCall
 import io.ktor.server.response.header
 import io.ktor.server.response.respond
 import io.ktor.utils.io.ByteWriteChannel
-import io.ktor.utils.io.writeFully
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -16,8 +15,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.util.concurrent.TimeUnit
 
 /**
  * The source an ffmpeg pipe reads from, instead of YouTube's own URL: ffmpeg asks this server (over the phone's own address),
@@ -96,11 +93,8 @@ internal class FeedRelay(
             }
             var retried = false
             while (true) {
-                val headers = LinkedHashMap<String, String>(info.headers)
-                headers["Accept-Encoding"] = "identity"
-                if (range != null) headers["Range"] = range
                 val fetchStart = System.nanoTime()
-                val fetched = upstream.fetch(UpstreamRequest(info.url, if (head) "HEAD" else "GET", headers))
+                val fetched = upstream.fetch(UpstreamRequest(info.url, if (head) "HEAD" else "GET", upstreamHeaders(info, range)))
                 val first = UpstreamTiming(if (retried) "feed retry" else "feed", fetched.status, elapsedMs(fetchStart))
                 out.upstream.add(first)
                 if ((fetched.status == 403 || fetched.status == 410) && !retried) {
@@ -155,25 +149,10 @@ internal class FeedRelay(
                     }
 
                     private suspend fun streamBody(channel: ByteWriteChannel) {
-                        withContext(Dispatchers.IO) {
-                            val buf = ByteArray(FILE_CHUNK)
-                            while (true) {
-                                if (cutAtMs != null && nowMs() >= cutAtMs) {
-                                    out.note = "feed ended before the URL expires"
-                                    break
-                                }
-                                val n = body.read(buf)
-                                if (n < 0) break
-                                try {
-                                    channel.writeFully(buf, 0, n)
-                                    channel.flush()
-                                } catch (e: Throwable) {
-                                    e.rethrowIfCancellation()
-                                    out.note = "client closed: ${e.javaClass.simpleName}"
-                                    break
-                                }
-                                out.bytes += n
-                            }
+                        pumpBody(channel, body, out) {
+                            val cut = cutAtMs != null && nowMs() >= cutAtMs
+                            if (cut) out.note = "feed ended before the URL expires"
+                            cut
                         }
                     }
                 },
@@ -193,8 +172,6 @@ internal class FeedRelay(
         }
     }
 
-    private fun elapsedMs(startNanos: Long): Long = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos)
-
     /** One background lookup at [atMs]: drop the cached URL and resolve again, so the answer after the cut is already there. */
     private fun scheduleRefresh(videoId: String, atMs: Long): Job = scope.launch {
         val wait = atMs - nowMs()
@@ -210,8 +187,5 @@ internal class FeedRelay(
         const val CUT_MARGIN_MS = 3 * 60_000L
 
         private const val MAX_KNOWN = 8
-
-        private const val MAX_RANGE_HEADER = 64
-        private val SIMPLE_RANGE = Regex("bytes=(?:\\d+-\\d*|-\\d+)")
     }
 }

@@ -8,12 +8,10 @@ import io.ktor.server.application.ApplicationCall
 import io.ktor.server.response.header
 import io.ktor.server.response.respond
 import io.ktor.utils.io.ByteWriteChannel
-import io.ktor.utils.io.writeFully
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.TimeUnit
 
 /**
  * The direct proxy: answers a `direct` token from YouTube's own audio URL, request by request, with the read-ahead
@@ -117,12 +115,8 @@ internal class DirectRelay(
             var retried = false
             while (true) {
                 val info = r.resolve(id)
-                // The speaker's Range is the only thing of its request that goes upstream.
-                val headers = LinkedHashMap<String, String>(info.headers)
-                headers["Accept-Encoding"] = "identity"
-                if (range != null) headers["Range"] = range
                 val t0 = System.nanoTime()
-                val fetched = up.fetch(UpstreamRequest(info.url, if (head) "HEAD" else "GET", headers))
+                val fetched = up.fetch(UpstreamRequest(info.url, if (head) "HEAD" else "GET", upstreamHeaders(info, range)))
                 val first = UpstreamTiming("proxy", fetched.status, elapsedMs(t0))
                 out.upstream.add(first)
                 // Signed googlevideo URLs expire or get revoked: drop the cached resolve, resolve again, fetch once more.
@@ -167,8 +161,6 @@ internal class DirectRelay(
         if (b < a || b - a >= READ_AHEAD_SCAN_MAX_BYTES) return null
         return a..b
     }
-
-    private fun elapsedMs(startNanos: Long): Long = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos)
 
     /**
      * The window that holds [span]: the token's held one, or a new one fetched from upstream starting at the span. Null when
@@ -248,9 +240,7 @@ internal class DirectRelay(
             var retried = false
             while (true) {
                 val info = r.resolve(id)
-                val headers = LinkedHashMap<String, String>(info.headers)
-                headers["Accept-Encoding"] = "identity"
-                headers["Range"] = "bytes=$start-${start + want - 1}"
+                val headers = upstreamHeaders(info, "bytes=$start-${start + want - 1}")
                 val t0 = System.nanoTime()
                 val resp = up.fetch(UpstreamRequest(info.url, "GET", headers))
                 val timing = UpstreamTiming("window", resp.status, elapsedMs(t0))
@@ -340,24 +330,7 @@ internal class DirectRelay(
 
                 override suspend fun writeTo(channel: ByteWriteChannel) {
                     try {
-                        withContext(Dispatchers.IO) {
-                            val buf = ByteArray(FILE_CHUNK)
-                            while (true) {
-                                // a failing upstream read propagates: the connection drops and the speaker sees a short body
-                                val n = body.read(buf)
-                                if (n < 0) break
-                                try {
-                                    channel.writeFully(buf, 0, n)
-                                    channel.flush()
-                                } catch (e: Throwable) {
-                                    e.rethrowIfCancellation()
-                                    // the speaker hung up; serveDirect closes the upstream
-                                    out.note = "client closed: ${e.javaClass.simpleName}"
-                                    break
-                                }
-                                out.bytes += n
-                            }
-                        }
+                        pumpBody(channel, body, out)
                     } finally {
                         timing.totalMs = elapsedMs(startedNanos)
                         timing.bytes = out.bytes
@@ -368,9 +341,6 @@ internal class DirectRelay(
     }
 
     private companion object {
-        /** One `bytes=a-b` range with either side optional (not both), at most 64 characters. */
-        const val MAX_RANGE_HEADER = 64
-        val SIMPLE_RANGE = Regex("bytes=(?:\\d+-\\d*|-\\d+)")
         val BOUNDED_RANGE = Regex("bytes=(\\d+)-(\\d+)")
         val CONTENT_RANGE = Regex("bytes (\\d+)-(\\d+)/(\\d+)")
 
