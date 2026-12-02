@@ -26,6 +26,9 @@ internal class DirectRelay(
     private val readAhead = ReadAheadStore(READ_AHEAD_TOTAL_BYTES)
     private val scans = ConcurrentHashMap<String, DirectScan>()
 
+    /** The resolver and fetcher, both known to be there. */
+    private class Ready(val resolver: VideoResolver, val upstream: UpstreamFetcher)
+
     /** The bytes held for read-ahead now, windows being fetched included (never more than [READ_AHEAD_TOTAL_BYTES]). */
     fun heldBytes(): Long = readAhead.heldBytes()
 
@@ -65,8 +68,9 @@ internal class DirectRelay(
         val id = src.entry.videoId
         val range = call.request.headers[HttpHeaders.Range]?.takeIf { it.length <= MAX_RANGE_HEADER && SIMPLE_RANGE.matches(it) }
         val span = if (head) null else range?.let { scanSpan(it) }
-        if (span != null && answerFromWindow(call, entry, id, token, span, out, r, up)) return
-        relayPerRequest(call, entry, id, range, head, out, r, up)
+        val ready = Ready(r, up)
+        if (span != null && answerFromWindow(call, entry, id, token, span, out, ready)) return
+        relayPerRequest(call, entry, id, range, head, out, ready)
     }
 
     /** True when read-ahead answered [span]. A failed read-ahead turns itself off for the token and leaves the answer to the plain path. */
@@ -77,13 +81,12 @@ internal class DirectRelay(
         token: String,
         span: LongRange,
         out: Outcome,
-        r: VideoResolver,
-        up: UpstreamFetcher,
+        ready: Ready,
     ): Boolean {
         val state = scans.computeIfAbsent(token) { DirectScan() }
         if (state.scans.incrementAndGet() > READ_AHEAD_AFTER_SCANS && !state.disabled) {
             val window = try {
-                windowFor(id, token, state, span, out, r, up)
+                windowFor(id, token, state, span, out, ready)
             } catch (e: Exception) {
                 e.rethrowIfCancellation()
                 // Nothing was sent yet: the plain path below gives the speaker its answer.
@@ -105,8 +108,7 @@ internal class DirectRelay(
         range: String?,
         head: Boolean,
         out: Outcome,
-        r: VideoResolver,
-        up: UpstreamFetcher,
+        ready: Ready,
     ) {
         var resp: UpstreamResponse? = null
         var timing: UpstreamTiming? = null
@@ -114,9 +116,9 @@ internal class DirectRelay(
         try {
             var retried = false
             while (true) {
-                val info = r.resolve(id)
+                val info = ready.resolver.resolve(id)
                 val t0 = System.nanoTime()
-                val fetched = up.fetch(UpstreamRequest(info.url, if (head) "HEAD" else "GET", upstreamHeaders(info, range)))
+                val fetched = ready.upstream.fetch(UpstreamRequest(info.url, if (head) "HEAD" else "GET", upstreamHeaders(info, range)))
                 val first = UpstreamTiming("proxy", fetched.status, elapsedMs(t0))
                 out.upstream.add(first)
                 // Signed googlevideo URLs expire or get revoked: drop the cached resolve, resolve again, fetch once more.
@@ -124,7 +126,7 @@ internal class DirectRelay(
                     fetched.close()
                     first.totalMs = first.ttfbMs
                     retried = true
-                    r.invalidate(id)
+                    ready.resolver.invalidate(id)
                     continue
                 }
                 resp = fetched
@@ -172,15 +174,14 @@ internal class DirectRelay(
         state: DirectScan,
         span: LongRange,
         out: Outcome,
-        r: VideoResolver,
-        up: UpstreamFetcher,
+        ready: Ready,
     ): ReadAheadWindow? = state.mutex.withLock {
         val held = readAhead.get(token)
         if (held != null && span.first >= held.start && span.first < held.total && minOf(span.last, held.total - 1) <= held.end) {
             out.upstream.add(UpstreamTiming("window hit"))
             held
         } else {
-            fetchWindow(id, token, state, span.first, span.last, out, r, up)
+            fetchWindow(id, token, state, span.first, span.last, out, ready)
         }
     }
 
@@ -229,8 +230,7 @@ internal class DirectRelay(
         start: Long,
         spanEnd: Long,
         out: Outcome,
-        r: VideoResolver,
-        up: UpstreamFetcher,
+        ready: Ready,
     ): ReadAheadWindow? {
         val want = READ_AHEAD_WINDOW_BYTES.toLong()
         if (!readAhead.reserve(token, want)) return null
@@ -239,10 +239,10 @@ internal class DirectRelay(
         try {
             var retried = false
             while (true) {
-                val info = r.resolve(id)
+                val info = ready.resolver.resolve(id)
                 val headers = upstreamHeaders(info, "bytes=$start-${start + want - 1}")
                 val t0 = System.nanoTime()
-                val resp = up.fetch(UpstreamRequest(info.url, "GET", headers))
+                val resp = ready.upstream.fetch(UpstreamRequest(info.url, "GET", headers))
                 val timing = UpstreamTiming("window", resp.status, elapsedMs(t0))
                 out.upstream.add(timing)
                 try {
@@ -250,38 +250,10 @@ internal class DirectRelay(
                         timing.totalMs = timing.ttfbMs
                         retried = true
                         readAhead.drop(token)
-                        r.invalidate(id)
+                        ready.resolver.invalidate(id)
                         continue
                     }
-                    if (resp.status == 416 || resp.status in 400..599) {
-                        timing.totalMs = timing.ttfbMs
-                        return null // the plain path passes the error on
-                    }
-                    val parsed = if (resp.status == 206) CONTENT_RANGE.matchEntire(resp.headers["content-range"].orEmpty().trim()) else null
-                    val cs = parsed?.groupValues?.get(1)?.toLongOrNull()
-                    val ce = parsed?.groupValues?.get(2)?.toLongOrNull()
-                    val total = parsed?.groupValues?.get(3)?.toLongOrNull()
-                    val body = resp.body
-                    if (windowRefused(cs, ce, total, start, want, spanEnd, body != null)) {
-                        state.disabled = true
-                        timing.totalMs = timing.ttfbMs
-                        out.note = "read-ahead off for this stream: upstream answered ${resp.status} to a ${want / 1024} KiB range"
-                        return null
-                    }
-                    // windowRefused turned null values away above.
-                    val last = checkNotNull(ce)
-                    val size = checkNotNull(total)
-                    val data = checkNotNull(body)
-                    val expected = (last - start + 1).toInt()
-                    val bytes = withContext(Dispatchers.IO) { data.readUpTo(expected) }
-                    timing.totalMs = elapsedMs(t0)
-                    timing.bytes = bytes.size.toLong()
-                    if (bytes.size != expected) {
-                        state.disabled = true
-                        out.note = "read-ahead off for this stream: upstream sent ${bytes.size} of $expected bytes"
-                        return null
-                    }
-                    window = ReadAheadWindow(start, bytes, size, resp.headers["last-modified"], resp.headers["etag"])
+                    window = requestWindow(resp, timing, t0, state, start, spanEnd, out)
                     return window
                 } finally {
                     resp.close()
@@ -292,6 +264,51 @@ internal class DirectRelay(
             val keep = window?.takeIf { state.epoch.get() == epoch }
             readAhead.finish(token, want, keep)
         }
+    }
+
+    /**
+     * Turns one upstream answer to a window request into the window, or null when read-ahead must not use it. [t0] is when
+     * the request began. A refused or short answer turns read-ahead off for the token; an error status is left to the plain path.
+     */
+    private suspend fun requestWindow(
+        resp: UpstreamResponse,
+        timing: UpstreamTiming,
+        t0: Long,
+        state: DirectScan,
+        start: Long,
+        spanEnd: Long,
+        out: Outcome,
+    ): ReadAheadWindow? {
+        val want = READ_AHEAD_WINDOW_BYTES.toLong()
+        if (resp.status in 400..599) {
+            timing.totalMs = timing.ttfbMs
+            return null // the plain path passes the error on
+        }
+        val parsed = if (resp.status == 206) CONTENT_RANGE.matchEntire(resp.headers["content-range"].orEmpty().trim()) else null
+        val cs = parsed?.groupValues?.get(1)?.toLongOrNull()
+        val ce = parsed?.groupValues?.get(2)?.toLongOrNull()
+        val total = parsed?.groupValues?.get(3)?.toLongOrNull()
+        val body = resp.body
+        if (windowRefused(cs, ce, total, start, want, spanEnd, body != null)) {
+            state.disabled = true
+            timing.totalMs = timing.ttfbMs
+            out.note = "read-ahead off for this stream: upstream answered ${resp.status} to a ${want / 1024} KiB range"
+            return null
+        }
+        // windowRefused turned null values away above.
+        val last = checkNotNull(ce)
+        val size = checkNotNull(total)
+        val data = checkNotNull(body)
+        val expected = (last - start + 1).toInt()
+        val bytes = withContext(Dispatchers.IO) { data.readUpTo(expected) }
+        timing.totalMs = elapsedMs(t0)
+        timing.bytes = bytes.size.toLong()
+        if (bytes.size != expected) {
+            state.disabled = true
+            out.note = "read-ahead off for this stream: upstream sent ${bytes.size} of $expected bytes"
+            return null
+        }
+        return ReadAheadWindow(start, bytes, size, resp.headers["last-modified"], resp.headers["etag"])
     }
 
     /** Copies the upstream status, selected headers and body to the speaker. [startedNanos] is when the upstream call began. */
