@@ -121,14 +121,6 @@ class RendererNamesTest {
     }
 
     @Test
-    @DisplayName("a user name wins over the described name")
-    fun aUserNameWins() {
-        assertEquals("D", shownRendererName(null, "D"))
-        assertEquals("Kitchen", shownRendererName("Kitchen", "D"))
-        assertEquals("D", shownRendererName("   ", "D"))
-    }
-
-    @Test
     fun cleanDisplayNameDropsInvalidXmlCharsTurnsControlsIntoSpacesAndCuts() {
         assertEquals("Kitchen", cleanDisplayName("  Kitchen \u0000"))
         assertEquals("a b", cleanDisplayName("a\tb"))

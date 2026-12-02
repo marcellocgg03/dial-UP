@@ -4,8 +4,8 @@ package dev.t2u.renderer
 //
 // One UPnP MediaRenderer exposed as one YouTube cast receiver. The renderer is the lounge Player: play,
 // pause, stop, seek and volume from the sender become SOAP calls to the speaker. The gapless next-track handover
-// (SetNextAVTransportURI) and the prefetch behind it, the format chain and the per-speaker format learning live in this
-// class and in FormatChain.kt. SponsorBlock and play history are not implemented.
+// (SetNextAVTransportURI) and the prefetch behind it live in PrefetchCoordinator.kt; the format chain and the
+// per-speaker format learning live in FormatLearner.kt and FormatChain.kt. SponsorBlock and play history are not implemented.
 
 import dev.t2u.lounge.AutoplayMode
 import dev.t2u.lounge.CastReceiver
@@ -23,7 +23,6 @@ import dev.t2u.media.dlnaFeatures
 import dev.t2u.media.mimeOf
 import dev.t2u.upnp.DeviceDescription
 import dev.t2u.upnp.DidlItem
-import dev.t2u.upnp.UpnpError
 import dev.t2u.upnp.buildDidl
 import dev.t2u.upnp.cleanSpeakerText
 import dev.t2u.upnp.fetchDescription
@@ -140,15 +139,13 @@ class Renderer(
      * last error and the sender-facing state, and ends with [destroy] (it runs on the renderer's own scope). No SOAP call
      * feeds it; the poll and the player events already hold everything it shows.
      */
-    private val liveUi = combine(statusFlow, _name, _nowPlaying, _lastError, _live) { status, name, track, error, live ->
+    val ui: StateFlow<SpeakerUi> = combine(statusFlow, _name, _nowPlaying, _lastError, _live) { status, name, track, error, live ->
         snapshot(status, name, track, error, live)
     }.distinctUntilChanged().stateIn(
         scope,
         SharingStarted.Eagerly,
         snapshot(PlayerStatus.IDLE, null, null, null, _live.value),
     )
-
-    val ui: StateFlow<SpeakerUi> = liveUi
 
     private val soap = SoapTransport(
         deps.http,
@@ -183,8 +180,6 @@ class Renderer(
     @Volatile private var receiver: CastReceiver? = null
 
     @Volatile private var current: Current? = null
-
-    @Volatile private var transport: String? = null
 
     @Volatile private var position: PollPosition? = null
 
@@ -1232,7 +1227,6 @@ class Renderer(
         loadSeq.incrementAndGet() // cancel any pending load
         position = null
         pending = null
-        transport = "STOPPED"
         releaseStream(current)
         current = null
         pollLoop.stop()
@@ -1519,7 +1513,6 @@ class Renderer(
         nowPlaying = null
         position = null
         pending = null
-        transport = "STOPPED"
         loadedThisSession = false
     }
 
@@ -1757,8 +1750,6 @@ class Renderer(
         onError = { e -> note("debug", "Poll failed: ${speakerFailureText(e)}") },
     )
 
-    @Volatile private var polls = 0
-
     /** A lost connection pauses polling until the address is restored; playback state remains available for re-sync. */
     override suspend fun onNetworkLost() {
         if (destroyed) return
@@ -1777,7 +1768,7 @@ class Renderer(
     @Volatile private var resyncWatch: Pair<Current, Long>? = null
 
     /**
-     * The phone is on [host] now. Streams are built with it from here on and the old address is remembered as ours. A
+     * The phone is on [host] now. Streams are built with it from here on and the old address is remembered as ours.
      * A renderer paused by [onNetworkLost] is re-synced and polled after the address returns. A direct address change also
      * uses [resyncAfterNetworkReturn].
      */
@@ -1957,12 +1948,10 @@ class Renderer(
 
     private suspend fun poll() {
         if (expectStop) return
-        polls++
         val epoch = commandEpoch.get()
         val seekSeqAtStart = seekSeq.get()
         val state = soap.transportState()
         if (state == null || destroyed) return
-        transport = state
         val read = readPollPosition(state)
         if (destroyed) return
         // A Pause or Play of ours finished while this poll was reading: what it read is from before that command.
