@@ -17,7 +17,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.DisposableEffect
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.dialup.app.model.GrantAction
 import dev.dialup.app.model.PermissionState
@@ -26,7 +25,6 @@ import dev.dialup.app.model.notificationGrantAction
 import dev.dialup.app.model.startDecision
 import dev.dialup.app.model.startWanted
 import dev.dialup.app.ui.MainScreen
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -165,12 +163,7 @@ class MainActivity : ComponentActivity() {
             val enabled = AppSettings.of(app).data.value.bridgeEnabled
             val wanted = startWanted(enabled, MaintenanceMarker.isActive(app))
             when (startDecision(wanted, BatteryGate.isOpen(app), ServiceHub.service != null, hasBindableNetwork(app))) {
-                StartDecision.START -> try {
-                    ContextCompat.startForegroundService(app, Intent(app, BridgeService::class.java))
-                } catch (t: Throwable) {
-                    if (t is CancellationException) throw t
-                    Log.w(TAG, "open: the system refused to start the bridge service: ${t.javaClass.name}")
-                }
+                StartDecision.START -> requestServiceStart(app, StartOrigin.OPEN)
                 StartDecision.WAIT_FOR_WIFI -> {
                     NetworkResume.arm(app)
                     Log.i(TAG, "open: no Wi-Fi; the bridge starts when the phone connects")

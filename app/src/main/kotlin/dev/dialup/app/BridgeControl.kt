@@ -4,9 +4,7 @@ package dev.dialup.app
 
 import android.app.Service
 import android.content.Context
-import android.content.Intent
 import android.util.Log
-import androidx.core.content.ContextCompat
 import dev.dialup.app.model.SingleFlight
 import dev.dialup.app.model.StoppedWork
 import dev.dialup.app.model.awaitNull
@@ -70,12 +68,7 @@ object BridgeControl {
             NetworkResume.disarm(app)
             return
         }
-        try {
-            ContextCompat.startForegroundService(app, Intent(app, BridgeService::class.java))
-            Log.i("t2u", "network resume: started the bridge service")
-        } catch (t: Throwable) {
-            Log.w("t2u", "network resume: the system refused the start: ${t.javaClass.name}: ${t.message}")
-        }
+        requestServiceStart(app, StartOrigin.NETWORK_RESUME)
     }
 
     /**
@@ -145,13 +138,8 @@ object BridgeControl {
     }
 
     private fun startService(app: Context) {
-        try {
-            // reason extra unset: the service reads this as an open (the author turned it on)
-            ContextCompat.startForegroundService(app, Intent(app, BridgeService::class.java))
-        } catch (t: Throwable) {
-            // a foreground-service start from the background can be denied on Android 12+
-            Log.w("t2u", "bridge start refused: ${t.javaClass.name}: ${t.message}")
-        }
+        // reason extra unset: the service reads this as an open (the author turned it on)
+        requestServiceStart(app, StartOrigin.SWITCH)
     }
 
     private val restartFlight = SingleFlight<Boolean>()

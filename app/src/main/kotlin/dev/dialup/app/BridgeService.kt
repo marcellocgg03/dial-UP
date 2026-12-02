@@ -11,6 +11,7 @@ import android.os.PowerManager
 import android.os.SystemClock
 import dev.dialup.app.model.NetworkLossWatcher
 import dev.dialup.app.model.WIFI_REBIND_WINDOW_MS
+import dev.dialup.app.model.shouldStartService
 import dev.dialup.app.model.startWanted
 import dev.t2u.upnp.AtomicWriteOptions
 import dev.t2u.upnp.writeTextAtomic
@@ -170,7 +171,7 @@ class BridgeService : Service(), SpikeHost {
         }
         if (!bootstrapped) {
             bootstrapped = true
-            val reason = startReasonOf(intent == null, intent?.action, intent?.getStringExtra(EXTRA_START_REASON))
+            val reason = startReasonOf(intent == null, intent?.getStringExtra(EXTRA_START_REASON))
             if (!bootstrap(reason)) return START_NOT_STICKY
         }
         return START_STICKY
@@ -200,7 +201,7 @@ class BridgeService : Service(), SpikeHost {
             ),
         )
         logDirFact?.let { logDir -> evidence.event("logdir", mapOf("where" to "internal", "path" to logDir.absolutePath)) }
-        if (!gateDecision(exempt, startWanted(enabled, maintenance), reason)) {
+        if (!shouldStartService(startWanted(enabled, maintenance), exempt, running = false)) {
             evidence.event(
                 "service-gate",
                 mapOf("denied" to true, "reason" to reason.wire, "exempt" to exempt, "enabled" to enabled, "maintenance" to maintenance),

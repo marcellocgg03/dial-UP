@@ -4,13 +4,12 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
-import androidx.core.content.ContextCompat
+import dev.dialup.app.model.shouldStartService
 import dev.dialup.app.model.startWanted
-import kotlinx.coroutines.CancellationException
 
 /**
  * Starts the bridge after a phone reboot, through the same gate as every other start: the author's
- * switch must be on and the battery exemption held ([bootStartDecision]). Without them it writes one logcat
+ * switch must be on and the battery exemption held ([shouldStartService]). Without them it writes one logcat
  * line and starts nothing; the author is asked for the exemption the next time the app is opened (no
  * hint notification).
  *
@@ -44,7 +43,7 @@ class BootReceiver : BroadcastReceiver() {
                 return@launchFinishing
             }
             val exempt = BatteryGate.isOpen(app)
-            if (!bootStartDecision(enabled, exempt)) {
+            if (!shouldStartService(enabled, exempt, running = false)) {
                 Log.i(TAG, "boot: the bridge was not started because the battery exemption is missing; opening the app asks for it")
                 return@launchFinishing
             }
@@ -53,16 +52,7 @@ class BootReceiver : BroadcastReceiver() {
                 Log.i(TAG, "boot: no Wi-Fi yet; the bridge starts when it connects")
                 return@launchFinishing
             }
-            try {
-                ContextCompat.startForegroundService(
-                    app,
-                    Intent(app, BridgeService::class.java).putExtra(EXTRA_START_REASON, StartReason.BOOT.wire),
-                )
-                Log.i(TAG, "boot: started the bridge service")
-            } catch (t: Throwable) {
-                if (t is CancellationException) throw t
-                Log.w(TAG, "boot: the system refused to start the bridge service", t)
-            }
+            requestServiceStart(app, StartOrigin.BOOT)
         }
     }
 
