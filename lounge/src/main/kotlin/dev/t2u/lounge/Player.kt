@@ -345,8 +345,7 @@ abstract class Player {
      * [getVolume], clamps too). Not in directVolume, which would log a false volumeDirectionConflict.
      */
     suspend fun applyVolume(volume: Volume): Boolean {
-        val clamped = volume.copy(level = volume.level.coerceIn(0, 100))
-        val v = if (zeroVolumeLevelOnMute && clamped.muted && clamped.level > 0) clamped.copy(level = 0) else clamped
+        val v = VolumePolicy.toSend(volume, zeroVolumeLevelOnMute)
         log("setVolume", "level" to v.level, "muted" to v.muted)
         val result = doSetVolume(v)
         if (!result) log("setVolumeFailed", "level" to v.level, "muted" to v.muted)
@@ -384,7 +383,7 @@ abstract class Player {
     /** The speaker's volume with the level clamped to 0..100; null when it could not be read. */
     suspend fun getVolume(): Volume? {
         val v = doGetVolume() ?: return null
-        return Volume(v.level.coerceIn(0, 100), v.muted)
+        return Volume(VolumePolicy.clamp(v.level), v.muted)
     }
 
     suspend fun getPosition(): Double = doGetPosition()
@@ -395,7 +394,7 @@ abstract class Player {
     suspend fun setZeroVolumeLevelOnMute(value: Boolean, aid: Int? = null) {
         zeroVolumeLevelOnMute = value
         val currentVolume = getVolume() ?: return
-        if (value && currentVolume.muted && currentVolume.level > 0) {
+        if (VolumePolicy.zeroesOnMute(currentVolume, value)) {
             setVolume(currentVolume, aid)
         }
     }
