@@ -4,7 +4,8 @@ package dev.t2u.lounge
 // The lounge app: two sessions (YouTube `cl`, YouTube Music `m`), sender messages turned into player calls, player
 // state turned into messages to the sender, sender tracking, session switching, mute and autoplay policy.
 //
-// Protocol-risk constraint: message names and payload keys the sender uses are handled in this one file.
+// Protocol-risk constraint: the names and payload keys of the sender's messages are handled here; Message.kt builds the outgoing
+// ones. A few names are also matched in Playlist, SessionSendQueue, Session, BindParams and LoungeLog.
 
 import dev.t2u.upnp.EventSink
 import dev.t2u.upnp.NoEvents
@@ -381,8 +382,7 @@ class YouTubeApp(
      * Ends the cast from the receiver's side: tells the sender the screen is gone, drops the senders and resets the player,
      * which also clears the speaker when the clear-when-cast-ends setting is on. The reset policy is not consulted: no sender of
      * this receiver is served any more. With no sender left only two ends do anything, an idle disconnect of a paused player and
-     * a playback failure of a stopped one: each resets the player, with nobody to tell. [kind] names the evidence event. Protocol-risk: every sender-facing message name stays
-     * in this file.
+     * a playback failure of a stopped one: each resets the player, with nobody to tell. [kind] names the evidence event.
      */
     suspend fun endCast(reason: String, kind: String = "castEnded") {
         switchLock.withLock {

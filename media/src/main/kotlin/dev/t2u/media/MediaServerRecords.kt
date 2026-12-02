@@ -19,7 +19,7 @@ internal class Outcome {
     /** True when every attempt of the ladder failed because YouTube refused the stream (a 403 or 410), so no other format can work. */
     var upstreamRefused: Boolean = false
 
-    /** The upstream calls of this request, for the log (direct only). */
+    /** The upstream calls of this request, for the log (the direct proxy and the feed relay fill it). */
     val upstream = CopyOnWriteArrayList<UpstreamTiming>()
 }
 

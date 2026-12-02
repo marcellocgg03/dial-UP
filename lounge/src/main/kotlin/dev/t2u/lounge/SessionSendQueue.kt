@@ -24,13 +24,13 @@ import java.util.concurrent.atomic.AtomicBoolean
  * message batch. [sendLock] serialises the POSTs; [withSendLock] lends it to the session for the farewell and for the
  * token refresh, so a refresh never overlaps a send.
  *
- * A network error on a POST (an [IOException] that is not a [LoungeHttpException]) is retried in place with the same
- * messages and the same offset, with the reader's waits ([outageWaitsMs], the last value repeating), until [outageBudgetMs]
- * is used up; the send lock is not held while it waits, and a session that ended meanwhile gets no further POST. The lounge is
- * assumed to take a repeated offset as the same request (research assumption A1, still to be checked on a phone), so a POST
- * whose answer was lost is not counted twice: the offset moves on only after the lounge accepted the POST. An HTTP refusal, any other error, and a network error after the budget refresh the token
- * through [refreshToken] and retry once; a second failure ends the session through [endSession]. A budget of 0 turns the
- * tolerance off.
+ * A network error on a POST (an [IOException] that is not a [LoungeHttpException]) is retried in place with the same messages
+ * and the same offset, with the reader's waits ([outageWaitsMs], the last value repeating), until [outageBudgetMs] is used up;
+ * the send lock is not held while it waits, and a session that ended meanwhile gets no further POST. The lounge is assumed to
+ * take a repeated offset as the same request (research assumption A1, still to be checked on a phone), so a POST whose answer
+ * was lost is not counted twice: the offset moves on only after the lounge accepted the POST. An HTTP refusal, any other error,
+ * and a network error after the budget refresh the token through [refreshToken] and retry once; a second failure ends the
+ * session through [endSession]. A budget of 0 turns the tolerance off.
  *
  * While a send waits, the sends queued behind it are coalesced (see [coalesceWhileWaiting]).
  */

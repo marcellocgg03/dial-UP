@@ -44,8 +44,9 @@ data class CacheInfo(
  * The cache over the builder's directory [dir]. [limitBytes] is read inside every prune and never remembered, so a
  * cap changed while the app runs (the deferred cache slider) applies to the next prune. Events go to [onEvent] as maps.
  *
- * Only finished retained files count toward the cache limit. Completed temporary files are tracked separately;
- * `.part`, `.download` and `.info.json` files are in-progress or leftover.
+ * Only finished retained files count toward the cache limit. Completed temporary files are tracked separately, in
+ * the `.transient` manifest, and are deleted once discarded and no longer read; `.part`, `.download` and `.info.json` files are
+ * in-progress or leftover.
  *
  * Pins are counted per file name in memory. A pinned file is skipped by eviction and [clear].
  */

@@ -22,7 +22,7 @@ interface CastReceiver {
 
     /**
      * Registers the owner's callback. It is called once per receiver by its owner; the receiver calls it after it
-     * stopped itself because a lounge session failed for good, so the owner can give the speaker a new receiver
+     * stopped itself because a lounge session failed for good, so the owner can give the speaker a new receiver.
      * The default does nothing, for receivers that never stop themselves.
      */
     fun setOnTerminate(callback: (Throwable) -> Unit) {}

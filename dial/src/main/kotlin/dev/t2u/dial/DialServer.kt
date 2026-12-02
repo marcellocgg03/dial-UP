@@ -5,6 +5,7 @@
 package dev.t2u.dial
 
 import dev.t2u.upnp.parseIpv4Literal
+import dev.t2u.upnp.rethrowIfCancellation
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
@@ -309,9 +310,8 @@ class DialServer(
                         } else {
                             try {
                                 launch(name, body)
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (_: Throwable) {
+                            } catch (t: Throwable) {
+                                t.rethrowIfCancellation()
                                 sendStatus(call, HttpStatusCode.ServiceUnavailable)
                                 return@post
                             }

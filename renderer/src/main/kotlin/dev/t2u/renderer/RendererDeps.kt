@@ -39,7 +39,8 @@ data class RendererDeps(
      */
     val idleDisconnectMs: () -> Long = { 0L },
     /**
-     * Rename: the author's name for the speaker with this UDN, read once at init; null keeps the described name.
+     * Rename: the author's name for the speaker with this UDN, read at init and again when the names refresh ([Renderer.refreshName]);
+     * null keeps the described name.
      * Matching (hide, manual, ports, the name filter) never uses it.
      */
     val userName: (String) -> String? = { null },
