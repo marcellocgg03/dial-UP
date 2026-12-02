@@ -174,7 +174,8 @@ class CachingResolver(
                     "ms" to (System.nanoTime() - startedNanos) / 1_000_000,
                     "urlHost" to info?.let { urlHost(it.url) },
                     "expire" to info?.let { urlExpire(it.url) },
-                ) + (info?.let { urlDiagnostics(it.url, it.formatId) } ?: emptyMap()) + if (result == "miss" && info != null && info.steps.isNotEmpty()) mapOf("steps" to info.steps) else emptyMap(),
+                ) + (info?.let { urlDiagnostics(it.url, it.formatId) } ?: emptyMap()) +
+                    if (result == "miss" && info != null && info.steps.isNotEmpty()) mapOf("steps" to info.steps) else emptyMap(),
             )
         } catch (_: Throwable) {
             // logging must never break a lookup
