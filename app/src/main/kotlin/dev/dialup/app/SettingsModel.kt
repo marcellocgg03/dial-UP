@@ -39,7 +39,7 @@ class SettingsModel(context: Context, private val scope: CoroutineScope) {
         override suspend fun effective(): EffectiveSettings = SettingsWriter.run {
             // Runs on the settings writer, so it reads after every write posted before it; the current data is still laid
             // on top of the file in case a change was made by another path.
-            val c = applySettings(loadAppConfig(app.filesDir).config, settings.data.value)
+            val c = effectiveConfig(app.filesDir, settings.data.value)
             EffectiveSettings(
                 logEnabled = c.logLevel != "off",
                 prefetch = c.prefetch,
@@ -59,7 +59,7 @@ class SettingsModel(context: Context, private val scope: CoroutineScope) {
      */
     private fun offlineCache(): FileCache {
         val dir = File(mediaBufferDir(app), "files").also { it.mkdirs() }
-        val limit = { (settings.data.value.cacheMb ?: loadAppConfig(app.filesDir).config.cacheMb).toLong() * 1_048_576L }
+        val limit = { effectiveCacheMb(settings.data.value) { loadAppConfig(app.filesDir).config.cacheMb }.toLong() * 1_048_576L }
         return FileCache(dir, limit)
     }
 
@@ -72,7 +72,7 @@ class SettingsModel(context: Context, private val scope: CoroutineScope) {
         fun log(): EvidenceLog = EvidenceLog.shared(eventLogDir(app.filesDir))
         YtDlpUpdater(
             gateway = AndroidYtDlpGateway(app, log()),
-            channel = { settings.data.value.ytdlpChannel ?: loadAppConfig(app.filesDir).config.ytdlpChannel },
+            channel = { effectiveYtdlpChannel(app.filesDir, settings.data.value) },
             onEvent = { log().event("ytdlp-update", it) },
             record = YtDlpRecords.of(app),
         )

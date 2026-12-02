@@ -233,7 +233,7 @@ class CastFeature : SpikeFeature, CastCountSource, NetworkStateSource {
         host.scope.launch {
             appSettings.data.map { it.logEnabled }.distinctUntilChanged().drop(1).collect { enabled ->
                 val data = appSettings.data.value
-                val level = logLevelOf(applySettings(loadAppConfig(host.context.filesDir).config, data).logLevel)
+                val level = logLevelOf(effectiveConfig(host.context.filesDir, data).logLevel)
                 // an event written after the level dropped to off would be filtered out, so record the change first then
                 if (level == LogLevel.OFF) host.evidence.event("settings", mapOf("logEnabled" to enabled, "source" to "change"))
                 host.evidence.setLevel(level)
@@ -271,7 +271,7 @@ class CastFeature : SpikeFeature, CastCountSource, NetworkStateSource {
         // persisted record, so a restart or a Wi-Fi flap within 18 hours of an update causes no further one.
         val u = YtDlpUpdater(
             gateway = AndroidYtDlpGateway(host.context, host.evidence),
-            channel = { appSettings.data.value.ytdlpChannel ?: loadAppConfig(host.context.filesDir).config.ytdlpChannel },
+            channel = { effectiveYtdlpChannel(host.context.filesDir, appSettings.data.value) },
             onEvent = { host.evidence.event("ytdlp-update", it) },
             elapsedMs = { SystemClock.elapsedRealtime() },
             maxPauseMs = UPDATE_RECHECK_MS,
@@ -530,7 +530,7 @@ class CastFeature : SpikeFeature, CastCountSource, NetworkStateSource {
                 // Read at setup and when the prefix changes, so the running speakers take a new prefix without a restart
                 namePrefix = { appSettings.data.value.namePrefix },
                 // The cache cap read at every prune: the app's value when set, else config.json or the default
-                cacheMb = { appSettings.data.value.cacheMb ?: loaded.config.cacheMb },
+                cacheMb = { effectiveCacheMb(appSettings.data.value) { loaded.config.cacheMb } },
                 // The hidden speakers, kept across bridges and readable while the bridge is off
                 hidden = SpeakerStores.of(h.context).hidden,
                 // The speakers added by address, saved on a successful add and probed at every start
