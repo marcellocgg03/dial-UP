@@ -4,6 +4,7 @@ package dev.t2u.renderer
 
 import dev.t2u.lounge.Video
 import dev.t2u.upnp.UpnpError
+import dev.t2u.upnp.rethrowIfCancellation
 import dev.t2u.upnp.speakerFailureText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -95,9 +96,8 @@ internal class PrefetchCoordinator(
         scope.launch {
             try {
                 prefetchOnce(seq, currentId)
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: Exception) {
+                e.rethrowIfCancellation()
                 note("debug", "Prefetch failed: ${speakerFailureText(e)}")
             } finally {
                 prefetching.set(false)
@@ -129,9 +129,8 @@ internal class PrefetchCoordinator(
         val t0 = clock()
         val item = try {
             prepareItem(upcoming, 0.0, null)
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
+            e.rethrowIfCancellation()
             // The track-end load still tries this video with its normal handling; only the poll backs off.
             val delayMs = prefetchBackoff.failed(upcoming.id, clock())
             note(
