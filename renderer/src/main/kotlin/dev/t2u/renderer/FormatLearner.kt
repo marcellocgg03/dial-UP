@@ -9,8 +9,8 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * The speaker's format knowledge: the sink protocols it listed, the format remembered in its store, and the formats
- * that reached PLAYING since this renderer started. [outputFormat] is read at every use so a config change applies at
- * once; [note] is the Renderer's event helper. The fields keep the @Volatile and concurrent-set types they had in Renderer.
+ * that reached PLAYING since this renderer started. [outputFormat] comes from the Config the bridge built at start; [note]
+ * is the Renderer's event helper. The fields keep the @Volatile and concurrent-set types they had in Renderer.
  */
 internal class FormatLearner(
     private val outputFormat: () -> String,

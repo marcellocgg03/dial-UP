@@ -124,4 +124,4 @@ internal const val PREFETCH_FAILURES_KEPT = 50
 /** The player states in which an address change re-sets the loaded track; a stopped or idle player gets nothing. */
 internal val RESET_STATUSES = setOf(PlayerStatus.PLAYING, PlayerStatus.PAUSED, PlayerStatus.LOADING)
 
-internal val HTTP_URL =Regex("^https?:", RegexOption.IGNORE_CASE)
+internal val HTTP_URL = Regex("^https?:", RegexOption.IGNORE_CASE)
