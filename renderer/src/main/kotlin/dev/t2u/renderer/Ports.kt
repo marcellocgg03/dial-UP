@@ -15,8 +15,8 @@ package dev.t2u.renderer
 // port). The Node file shape is unchanged, and a file written by an older version loads whole, whatever its size.
 
 import dev.t2u.upnp.AtomicWriteOptions
+import dev.t2u.upnp.rethrowIfCancellation
 import dev.t2u.upnp.writeTextAtomic
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -207,9 +207,8 @@ class PortRegistry(
                     val json = JsonObject(snapshot.mapValues { JsonPrimitive(it.value) })
                     writeText(file, prettyJson.encodeToString(JsonObject.serializer(), json))
                 }
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: Exception) {
+                e.rethrowIfCancellation()
                 synchronized(lock) { orderDirty = true }
                 warn("Could not save $file: ${e.message}")
             }

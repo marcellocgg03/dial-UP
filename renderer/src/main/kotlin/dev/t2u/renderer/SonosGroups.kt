@@ -10,7 +10,7 @@ package dev.t2u.renderer
 
 import dev.t2u.upnp.SonosGroup
 import dev.t2u.upnp.isSonosRendererUdn
-import kotlinx.coroutines.CancellationException
+import dev.t2u.upnp.rethrowIfCancellation
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -109,9 +109,8 @@ internal class SonosGroups(
                 async {
                     val groups = try {
                         read(seat.location)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
+                    } catch (e: Exception) {
+                        e.rethrowIfCancellation()
                         null
                     }
                     Triple(udn, seat, groups)
