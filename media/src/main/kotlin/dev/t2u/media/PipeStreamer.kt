@@ -286,7 +286,6 @@ internal class PipeStreamer(
     }
 }
 
-
 /**
  * Tells the renderer that the wait for the first byte is the server's work (a recovering ladder, or a buffered run),
  * not a speaker that cannot play. Only changes are reported; the caller ends with false.

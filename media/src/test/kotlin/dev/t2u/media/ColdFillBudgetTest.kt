@@ -92,10 +92,13 @@ class ColdFillBudgetTest {
 
     private class ScriptedResolver(private val onResolve: suspend (call: Int) -> ResolvedInfo) : VideoResolver {
         val resolves = AtomicInteger()
+        val invalidations = AtomicInteger()
 
         override suspend fun resolve(videoId: String): ResolvedInfo = onResolve(resolves.getAndIncrement())
 
-        override fun invalidate(videoId: String) {}
+        override fun invalidate(videoId: String) {
+            invalidations.incrementAndGet()
+        }
     }
 
     private class CountingDownloader : SourceDownloader {
