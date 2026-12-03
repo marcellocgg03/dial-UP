@@ -1,0 +1,92 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ComplexCondition:Bridge.kt:Bridge$!started.get() || stopped.get() || networkDown || client == null || !client.isBound()</ID>
+    <ID>ComplexCondition:Bridge.kt:Bridge$trigger != "adb" &amp;&amp; elapsed != null &amp;&amp; elapsed &gt;= 0 &amp;&amp; elapsed &lt; deps.housekeepingIntervalMs / 2</ID>
+    <ID>ComplexCondition:DataStore.kt:ids.size != 1 || old in safeIds || old.isEmpty() || old == "." || old == ".."</ID>
+    <ID>ComplexCondition:FormatLearner.kt:FormatLearner$outputFormat() == "auto" &amp;&amp; !c.offsetOnly &amp;&amp; remembered == c.format &amp;&amp; remembered !in playedFormats</ID>
+    <ID>ComplexCondition:ManualSpeakerCoordinator.kt:ManualSpeakerCoordinator$!started.get() || stopped.get() || reg == null || client == null</ID>
+    <ID>ComplexCondition:PrefetchCoordinator.kt:PrefetchCoordinator$!config.prefetch || !config.gapless || gaplessSupported == false || destroyed</ID>
+    <ID>ComplexCondition:PrefetchCoordinator.kt:PrefetchCoordinator$!config.prefetch || destroyed || current == null || queueUpdating()</ID>
+    <ID>ComplexCondition:PrefetchCoordinator.kt:PrefetchCoordinator$!held.sentToRenderer &amp;&amp; held.sendAttempts &lt; 3 &amp;&amp; config.prefetch &amp;&amp; config.gapless &amp;&amp; gaplessSupported != false</ID>
+    <ID>ComplexCondition:Renderer.kt:Renderer$!sawPlaying &amp;&amp; state != "PLAYING" &amp;&amp; c != null &amp;&amp; status == PlayerStatus.PLAYING &amp;&amp; (c.streamFailed || startTimedOut(c, deps.clock(), config.startTimeoutMs, pending))</ID>
+    <ID>ComplexCondition:Renderer.kt:Renderer$(wasBuffering || drifted) &amp;&amp; (status == PlayerStatus.PLAYING || status == PlayerStatus.PAUSED)</ID>
+    <ID>ComplexCondition:Renderer.kt:Renderer$c != null &amp;&amp; resyncWatch.let { it != null &amp;&amp; it.first === c &amp;&amp; deps.clock() &lt; it.second }</ID>
+    <ID>ComplexCondition:Renderer.kt:Renderer$expectStop || destroyed || loadsBeforeUri.get() &gt; 0 || uriInFlight.isNotEmpty()</ID>
+    <ID>ComplexCondition:Renderer.kt:Renderer$failedSeq != null &amp;&amp; !superseded(failedSeq) &amp;&amp; current === c &amp;&amp; holds</ID>
+    <ID>ComplexCondition:Renderer.kt:Renderer$paused &amp;&amp; fresh != null &amp;&amp; fresh !== c &amp;&amp; fresh.startAt == 0 &amp;&amp; pos &gt; 1 &amp;&amp; FORMATS[fresh.format]?.seekable == true</ID>
+    <ID>ComplexCondition:Renderer.kt:Renderer$startingSpeaker &amp;&amp; !superseded(seq) &amp;&amp; config.outputFormat == "streaming" &amp;&amp; prepared?.format == "adts"</ID>
+    <ID>ComplexCondition:RendererRegistry.kt:host.split('.').let { p -&gt; p.size == 4 &amp;&amp; p.all { it.isNotEmpty() &amp;&amp; it.length &lt;= 3 &amp;&amp; it.all { c -&gt; c in '0'..'9' } } }</ID>
+    <ID>CyclomaticComplexMethod:ConfigFile.kt:fun parseConfigFile: ConfigFileResult</ID>
+    <ID>CyclomaticComplexMethod:DataStore.kt:internal fun moveLegacyStores: Int</ID>
+    <ID>CyclomaticComplexMethod:ManualSpeakerCoordinator.kt:ManualSpeakerCoordinator$fun watchManualSpeakers</ID>
+    <ID>CyclomaticComplexMethod:ManualSpeakerCoordinator.kt:ManualSpeakerCoordinator$private suspend fun probeManual: ProbeOutcome</ID>
+    <ID>CyclomaticComplexMethod:PlaybackRules.kt:internal fun seekSettled: Boolean</ID>
+    <ID>CyclomaticComplexMethod:Ports.kt:PortRegistry$suspend fun remember</ID>
+    <ID>CyclomaticComplexMethod:PrefetchCoordinator.kt:PrefetchCoordinator$private suspend fun prefetchOnce</ID>
+    <ID>CyclomaticComplexMethod:PrefetchCoordinator.kt:PrefetchCoordinator$private suspend fun sendNextToRenderer</ID>
+    <ID>CyclomaticComplexMethod:Renderer.kt:Renderer$private fun skipUnplayable</ID>
+    <ID>CyclomaticComplexMethod:Renderer.kt:Renderer$private suspend fun actOnResync: Boolean</ID>
+    <ID>CyclomaticComplexMethod:Renderer.kt:Renderer$private suspend fun handleStartFailure</ID>
+    <ID>CyclomaticComplexMethod:Renderer.kt:Renderer$private suspend fun loadResult: LoadResult</ID>
+    <ID>CyclomaticComplexMethod:Renderer.kt:Renderer$private suspend fun poll</ID>
+    <ID>CyclomaticComplexMethod:Renderer.kt:Renderer$private suspend fun pollStopped</ID>
+    <ID>CyclomaticComplexMethod:Renderer.kt:Renderer$private suspend fun readPollPosition: PollRead</ID>
+    <ID>CyclomaticComplexMethod:Renderer.kt:Renderer$private suspend fun resetLoaded</ID>
+    <ID>CyclomaticComplexMethod:Renderer.kt:Renderer$private suspend fun resumeNow: Boolean</ID>
+    <ID>CyclomaticComplexMethod:Renderer.kt:Renderer$private suspend fun settlePendingSeek</ID>
+    <ID>CyclomaticComplexMethod:RendererRegistry.kt:RendererRegistry$private suspend fun setUp</ID>
+    <ID>CyclomaticComplexMethod:RendererRegistry.kt:RendererRegistry$suspend fun onAlive</ID>
+    <ID>CyclomaticComplexMethod:SonosGroups.kt:SonosGroups$suspend fun refresh: GroupRead</ID>
+    <ID>CyclomaticComplexMethod:SonosMimic.kt:SonosMimic$private fun fetch</ID>
+    <ID>EmptyFunctionBlock:BridgeClearTest.kt:BridgeClearTest.&lt;no name provided&gt;${}</ID>
+    <ID>EmptyFunctionBlock:BridgeHarness.kt:BridgeHarness.&lt;no name provided&gt;${}</ID>
+    <ID>EmptyFunctionBlock:BridgeStopBudgetTest.kt:BridgeStopBudgetTest.SlowDestroyRenderer${}</ID>
+    <ID>EmptyFunctionBlock:BridgeTest.kt:BridgeTest.&lt;no name provided&gt;${}</ID>
+    <ID>EmptyFunctionBlock:ClearOnCastEndTest.kt:ClearOnCastEndTest.PlayingSpeaker${}</ID>
+    <ID>EmptyFunctionBlock:ClearSpeakerTest.kt:StubSpeaker${}</ID>
+    <ID>EmptyFunctionBlock:FormatChainTest.kt:FormatChainTest.&lt;no name provided&gt;${}</ID>
+    <ID>EmptyFunctionBlock:G4SonosMimicTest.kt:G4SonosMimicTest.&lt;no name provided&gt;${}</ID>
+    <ID>EmptyFunctionBlock:G4SonosMimicTest.kt:G4SonosMimicTest.StubReceiver${}</ID>
+    <ID>EmptyFunctionBlock:ReceiverRevivalTest.kt:ReceiverRevivalTest.Rig.&lt;no name provided&gt;${}</ID>
+    <ID>EmptyFunctionBlock:RendererCharacterizationTest.kt:RendererCharacterizationTest.&lt;no name provided&gt;${}</ID>
+    <ID>EmptyFunctionBlock:RendererCharacterizationTest.kt:RendererCharacterizationTest.DestroyingReceiver${}</ID>
+    <ID>EmptyFunctionBlock:RendererCharacterizationTest.kt:RendererCharacterizationTest.NoopReceiver${}</ID>
+    <ID>EmptyFunctionBlock:RendererTest.kt:RendererTest.Harness.&lt;no name provided&gt;${}</ID>
+    <ID>LargeClass:Bridge.kt:Bridge</ID>
+    <ID>LargeClass:FormatChainTest.kt:FormatChainTest</ID>
+    <ID>LargeClass:GaplessTest.kt:GaplessTest</ID>
+    <ID>LargeClass:Renderer.kt:Renderer : PlayerManagedRenderer</ID>
+    <ID>LargeClass:RendererRegistryTest.kt:RendererRegistryTest</ID>
+    <ID>LargeClass:RendererTest.kt:RendererTest</ID>
+    <ID>LongMethod:RendererRegistry.kt:RendererRegistry$private suspend fun setUp</ID>
+    <ID>LongMethod:SonosMimic.kt:SonosMimic$private fun fetch</ID>
+    <ID>MaxLineLength:Bridge.kt:Bridge$net.iface?.interfaceAddresses?.firstOrNull { it.address == net.wifiIp }?.let { net.wifiIp to it.networkPrefixLength.toInt() }</ID>
+    <ID>MaxLineLength:Bridge.kt:Bridge$val ports = PortRegistry(config.dataDir, config.receiverBasePort, savedPortsBound(config.dataDir)) { line -&gt; emit("ports", "warn" to line) }.load()</ID>
+    <ID>MaxLineLength:BridgeConstants.kt:/** One logged SSDP reply per address, search type and speaker per five minutes: a sender that searches again and again repeats the same replies. */</ID>
+    <ID>MaxLineLength:DataStore.kt:*</ID>
+    <ID>MaxLineLength:DataStore.kt:internal</ID>
+    <ID>MaxLineLength:NetworkRebinder.kt:NetworkRebinder$emit("bridge", "event" to "rebound", "oldIp" to oldIp, "newIp" to newIp, "oldPrefix" to oldPrefix, "newPrefix" to newNet.prefixLength, "receivers" to moved)</ID>
+    <ID>MaxLineLength:Ports.kt:PortRegistry$/** Reads ports.json. A missing file is empty; anything unreadable or of the wrong shape is ignored with a warning. Drops nothing, whatever the count. */</ID>
+    <ID>MaxLineLength:Ports.kt:PortRegistry$/** True while the start grace holds back the entries read from the file; a clock that moved backwards ends it. Call with [lock] held. */</ID>
+    <ID>MaxLineLength:PrefetchCoordinator.kt:PrefetchCoordinator$"Preparing next track ${upcoming.id} failed: ${e.message ?: e::class.java.simpleName} - next try in ${Math.round(delayMs / 1000.0)} s"</ID>
+    <ID>MaxLineLength:Renderer.kt:Renderer$"Cast receiver could not start again (${e.javaClass.simpleName}) - trying again in ${RendererRegistry.RETRY_FAILED_MS / 60_000} minutes"</ID>
+    <ID>MaxLineLength:Renderer.kt:Renderer$"Could not prepare ${video.id} ($why) - retrying in ${Math.round(delays[attempt] / 1000.0)} s (${attempt + 1}/${delays.size})"</ID>
+    <ID>MaxLineLength:Renderer.kt:Renderer$*</ID>
+    <ID>MaxLineLength:Renderer.kt:Renderer$/** Consecutive polls that found the speaker away from the sender's seekbar; moved by the poll and reset from command paths, so atomic. */</ID>
+    <ID>MaxLineLength:Renderer.kt:Renderer$else</ID>
+    <ID>MaxLineLength:Renderer.kt:Renderer$mapOf&lt;String, Any?&gt;("level" to level, "speaker" to cleanSpeakerText(description?.friendlyName ?: address), "message" to message) + fields</ID>
+    <ID>MaxLineLength:Renderer.kt:Renderer$note("warn", if (sameFormatAgain) "Media server was busy for ${c.format} - trying it again" else "Renderer did not start ${c.format} - trying $next")</ID>
+    <ID>MaxLineLength:Renderer.kt:Renderer.Live$private data</ID>
+    <ID>MaxLineLength:RendererRecords.kt:PendingSeek$/** The hold of a track that was just sent to the speaker (not of a Seek): it lasts until the speaker plays or the start is given up on. */</ID>
+    <ID>MaxLineLength:RendererRegistry.kt:RendererRegistry$*</ID>
+    <ID>MaxLineLength:RendererRegistry.kt:RendererRegistry$log("skipped", udn, renderer.name, location, reason = "not a usable renderer" + (destroyFailure?.let { " (destroy failed: $it)" } ?: ""))</ID>
+    <ID>ThrowsCount:OkHttpUpstreamFetcher.kt:OkHttpUpstreamFetcher$override suspend fun fetch: UpstreamResponse</ID>
+    <ID>TooManyFunctions:Bridge.kt:Bridge</ID>
+    <ID>TooManyFunctions:BridgeRepair.kt:BridgeRepair</ID>
+    <ID>TooManyFunctions:ManualSpeakerCoordinator.kt:ManualSpeakerCoordinator</ID>
+    <ID>TooManyFunctions:Renderer.kt:Renderer : PlayerManagedRenderer</ID>
+    <ID>TooManyFunctions:RendererRegistry.kt:RendererRegistry</ID>
+  </CurrentIssues>
+</SmellBaseline>

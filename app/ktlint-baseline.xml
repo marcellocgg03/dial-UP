@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="utf-8"?>
+<baseline version="1.0">
+    <file name="src/debug/kotlin/dev/dialup/app/MediaFeature.kt">
+        <error line="141" column="1" source="standard:no-consecutive-blank-lines" />
+        <error line="281" column="53" source="standard:string-template" />
+    </file>
+    <file name="src/main/kotlin/dev/dialup/app/AppModel.kt">
+        <error line="5" column="1" source="standard:import-ordering" />
+        <error line="77" column="9" source="standard:spacing-between-declarations-with-comments" />
+    </file>
+    <file name="src/main/kotlin/dev/dialup/app/BridgeControl.kt">
+        <error line="5" column="1" source="standard:import-ordering" />
+        <error line="112" column="141" source="standard:max-line-length" />
+    </file>
+    <file name="src/main/kotlin/dev/dialup/app/CastFeature.kt">
+        <error line="7" column="1" source="standard:import-ordering" />
+        <error line="97" column="1" source="standard:spacing-between-declarations-with-annotations" />
+        <error line="98" column="1" source="standard:spacing-between-declarations-with-annotations" />
+        <error line="244" column="64" source="standard:wrapping" />
+        <error line="244" column="108" source="standard:wrapping" />
+        <error line="244" column="141" source="standard:max-line-length" />
+        <error line="540" column="1" source="standard:indent" />
+        <error line="550" column="141" source="standard:max-line-length" />
+    </file>
+    <file name="src/main/kotlin/dev/dialup/app/CastNotification.kt">
+        <error line="51" column="68" source="standard:function-expression-body" />
+    </file>
+    <file name="src/main/kotlin/dev/dialup/app/LogLevel.kt">
+        <error line="40" column="141" source="standard:max-line-length" />
+    </file>
+    <file name="src/main/kotlin/dev/dialup/app/MediaBufferDir.kt">
+        <error line="16" column="141" source="standard:max-line-length" />
+    </file>
+    <file name="src/main/kotlin/dev/dialup/app/NetworkMonitor.kt">
+        <error line="77" column="28" source="standard:wrapping" />
+        <error line="82" column="141" source="standard:max-line-length" />
+        <error line="86" column="15" source="standard:wrapping" />
+        <error line="86" column="45" source="standard:wrapping" />
+    </file>
+    <file name="src/main/kotlin/dev/dialup/app/RebindDecision.kt">
+        <error line="1" column="1" source="standard:filename" />
+    </file>
+    <file name="src/main/kotlin/dev/dialup/app/Settings.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+        <error line="136" column="141" source="standard:max-line-length" />
+    </file>
+    <file name="src/main/kotlin/dev/dialup/app/SettingsModel.kt">
+        <error line="5" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/main/kotlin/dev/dialup/app/TetherInterface.kt">
+        <error line="1" column="1" source="standard:filename" />
+    </file>
+    <file name="src/main/kotlin/dev/dialup/app/model/AppUpdateModel.kt">
+        <error line="128" column="141" source="standard:max-line-length" />
+    </file>
+    <file name="src/main/kotlin/dev/dialup/app/model/BridgeToggle.kt">
+        <error line="5" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/main/kotlin/dev/dialup/app/model/NetworkLossPolicy.kt">
+        <error line="5" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/main/kotlin/dev/dialup/app/model/RestartPrompt.kt">
+        <error line="35" column="141" source="standard:max-line-length" />
+    </file>
+    <file name="src/main/kotlin/dev/dialup/app/model/SettingsPorts.kt">
+        <error line="53" column="1" source="standard:no-consecutive-blank-lines" />
+    </file>
+    <file name="src/main/kotlin/dev/dialup/app/model/SettingsPresenter.kt">
+        <error line="5" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/main/kotlin/dev/dialup/app/model/SpeakersPresenter.kt">
+        <error line="5" column="1" source="standard:import-ordering" />
+        <error line="85" column="30" source="standard:trailing-comma-on-declaration-site" />
+    </file>
+    <file name="src/main/kotlin/dev/dialup/app/model/YtDlpJobPolicy.kt">
+        <error line="1" column="1" source="standard:filename" />
+    </file>
+    <file name="src/main/kotlin/dev/dialup/app/ui/AddSpeakerDialog.kt">
+        <error line="5" column="1" source="standard:import-ordering" />
+        <error line="75" column="141" source="standard:max-line-length" />
+    </file>
+    <file name="src/main/kotlin/dev/dialup/app/ui/CardIcons.kt">
+        <error line="20" column="141" source="standard:max-line-length" />
+    </file>
+    <file name="src/main/kotlin/dev/dialup/app/ui/HiddenRenderersScreen.kt">
+        <error line="5" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/main/kotlin/dev/dialup/app/ui/MainScreen.kt">
+        <error line="5" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/main/kotlin/dev/dialup/app/ui/PairDialog.kt">
+        <error line="79" column="141" source="standard:max-line-length" />
+        <error line="91" column="141" source="standard:max-line-length" />
+    </file>
+    <file name="src/main/kotlin/dev/dialup/app/ui/PairingTexts.kt">
+        <error line="9" column="141" source="standard:max-line-length" />
+    </file>
+    <file name="src/main/kotlin/dev/dialup/app/ui/SettingsTab.kt">
+        <error line="5" column="1" source="standard:import-ordering" />
+        <error line="82" column="141" source="standard:max-line-length" />
+        <error line="83" column="141" source="standard:max-line-length" />
+        <error line="364" column="141" source="standard:max-line-length" />
+    </file>
+    <file name="src/main/kotlin/dev/dialup/app/ui/SpeakerCard.kt">
+        <error line="5" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/main/kotlin/dev/dialup/app/ui/SpeakersDialogs.kt">
+        <error line="5" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/main/kotlin/dev/dialup/app/ui/UpdateCard.kt">
+        <error line="94" column="141" source="standard:max-line-length" />
+    </file>
+    <file name="src/test/kotlin/dev/dialup/app/ConfigOverlayTest.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+        <error line="23" column="1" source="standard:spacing-between-declarations-with-annotations" />
+    </file>
+    <file name="src/test/kotlin/dev/dialup/app/FeatureErrorSitesTest.kt">
+        <error line="15" column="17" source="standard:property-naming" />
+    </file>
+    <file name="src/test/kotlin/dev/dialup/app/GuardedRunTest.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/test/kotlin/dev/dialup/app/model/BridgeStatusTest.kt">
+        <error line="20" column="26" source="standard:multiline-loop" />
+        <error line="20" column="43" source="standard:multiline-loop" />
+        <error line="28" column="26" source="standard:multiline-loop" />
+        <error line="28" column="43" source="standard:multiline-loop" />
+        <error line="38" column="26" source="standard:multiline-loop" />
+        <error line="38" column="43" source="standard:multiline-loop" />
+    </file>
+    <file name="src/test/kotlin/dev/dialup/app/model/SpeakersPresenterTest.kt">
+        <error line="5" column="1" source="standard:import-ordering" />
+    </file>
+</baseline>

@@ -1,0 +1,23 @@
+style:
+  MaxLineLength:
+    maxLineLength: 140
+    excludes:
+      - '**/test/**'
+      - '**/testDebug/**'
+      - '**/testFixtures/**'
+  MagicNumber:
+    active: false
+  ReturnCount:
+    active: false
+  StringShouldBeRawString:
+    active: false
+  LoopWithTooManyJumpStatements:
+    active: false
+naming:
+  FunctionNaming:
+    ignoreAnnotated: ['Composable']
+exceptions:
+  TooGenericExceptionCaught:
+    active: false
+  SwallowedException:
+    active: false

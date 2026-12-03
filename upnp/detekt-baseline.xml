@@ -1,0 +1,24 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ComplexCondition:PrivateLanGuard.kt:p.isEmpty() || p.length &gt; 3 || !p.all { it in '0'..'9' } || (p.length &gt; 1 &amp;&amp; p[0] == '0')</ID>
+    <ID>ComplexCondition:RecentLanSources.kt:RecentLanSources$!s.contains(':') || !s.all { it.isLetterOrDigit() || it == ':' || it == '.' || it == '%' }</ID>
+    <ID>CyclomaticComplexMethod:FakeRenderer.kt:FakeRenderer$private fun play</ID>
+    <ID>CyclomaticComplexMethod:FakeRenderer.kt:FakeRenderer$private suspend fun io.ktor.server.routing.RoutingContext.control</ID>
+    <ID>CyclomaticComplexMethod:FakeRendererMain.kt:fun parseFakeRendererOptions: FakeRendererParse</ID>
+    <ID>CyclomaticComplexMethod:Ssdp.kt:Ssdp$private fun receiveLoop</ID>
+    <ID>CyclomaticComplexMethod:Upnp.kt:fun parseDescription: DeviceDescription</ID>
+    <ID>LongMethod:FakeRenderer.kt:FakeRenderer$private suspend fun io.ktor.server.routing.RoutingContext.control</ID>
+    <ID>MatchingDeclarationName:AtomicFiles.kt:AtomicWriteOptions</ID>
+    <ID>MaxLineLength:Upnp.kt:*</ID>
+    <ID>MaxLineLength:Upnp.kt:suspend</ID>
+    <ID>ThrowsCount:AtomicFiles.kt:fun writeTextAtomic</ID>
+    <ID>ThrowsCount:EventSinkTest.kt:EventSinkTest$@Test fun `a sink that throws an exception does not reach the caller`</ID>
+    <ID>ThrowsCount:Soap.kt:SoapClient$suspend fun callAction: Map&lt;String, String&gt;</ID>
+    <ID>TooGenericExceptionThrown:EventSinkTest.kt:EventSinkTest$throw RuntimeException("boom")</ID>
+    <ID>TooManyFunctions:FakeRenderer.kt:FakeRenderer : AutoCloseable</ID>
+    <ID>TooManyFunctions:SsdpResponder.kt:SsdpResponder</ID>
+    <ID>TooManyFunctions:Upnp.kt:dev.t2u.upnp.Upnp.kt</ID>
+  </CurrentIssues>
+</SmellBaseline>

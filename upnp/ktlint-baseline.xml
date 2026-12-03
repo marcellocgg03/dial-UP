@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<baseline version="1.0">
+    <file name="src/main/kotlin/dev/t2u/upnp/PrivateLanGuard.kt">
+        <error line="74" column="1" source="standard:no-blank-line-before-rbrace" />
+    </file>
+    <file name="src/main/kotlin/dev/t2u/upnp/Soap.kt">
+        <error line="103" column="1" source="standard:no-consecutive-blank-lines" />
+    </file>
+    <file name="src/main/kotlin/dev/t2u/upnp/SsdpMessage.kt">
+        <error line="77" column="1" source="standard:spacing-between-declarations-with-comments" />
+    </file>
+    <file name="src/main/kotlin/dev/t2u/upnp/SsdpResponder.kt">
+        <error line="431" column="1" source="standard:no-consecutive-blank-lines" />
+    </file>
+    <file name="src/main/kotlin/dev/t2u/upnp/Upnp.kt">
+        <error line="126" column="141" source="standard:max-line-length" />
+    </file>
+    <file name="src/test/kotlin/dev/t2u/upnp/SoapTest.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+        <error line="197" column="12" source="standard:multiline-loop" />
+    </file>
+    <file name="src/test/kotlin/dev/t2u/upnp/SsdpClientTest.kt">
+        <error line="7" column="1" source="standard:import-ordering" />
+    </file>
+</baseline>

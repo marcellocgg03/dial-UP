@@ -1,0 +1,11 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>CyclomaticComplexMethod:DialServer.kt:DialServer$fun configure</ID>
+    <ID>LongMethod:DialServer.kt:DialServer$fun configure</ID>
+    <ID>LongMethod:DiscoveryLoopbackTest.kt:DiscoveryLoopbackTest$@Test fun searchFindsVariantAAndLocationServesTheDialChain</ID>
+    <ID>MaxLineLength:DialServer.kt:DialServer$private fun baseUrl: String</ID>
+    <ID>TooManyFunctions:DialServer.kt:DialServer</ID>
+  </CurrentIssues>
+</SmellBaseline>
