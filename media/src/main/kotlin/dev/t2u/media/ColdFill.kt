@@ -53,7 +53,7 @@ internal class ColdFill(
                     if (!currentCoroutineContext().isActive) return null
                     withContext(Dispatchers.IO) { runCatching { part.writeBytes(ByteArray(0)) } } // a retry starts from an empty file
                     val proc = try {
-                        req.launcher.startOwned(listOf("-y") + input + req.tail + part.absolutePath)
+                        req.launcher.startOwned(listOf("-y") + stopOnError(input + req.tail + part.absolutePath))
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: IOException) {
@@ -84,8 +84,6 @@ internal class ColdFill(
                     } finally {
                         killAndWait(proc)
                     }
-                    // Known and deferred to Phase 19 (see TODO.md): media WR-03, a run whose input broke off can be registered
-                    // here as complete. It is the same known issue as above.
                     handedOver = true
                     return withContext(Dispatchers.IO) { cache.promote(token, part) }
                 } finally {
