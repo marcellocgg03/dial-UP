@@ -64,6 +64,13 @@ fun fileInputArgs(path: String, startAt: Int, logLevel: String = "error"): List<
     return args
 }
 
+/**
+ * [args] with `-xerror` in front. A network input that breaks off and cannot reconnect still ends ffmpeg with exit 0, and a
+ * clean exit is what makes a run complete, so half a track would be kept as a whole one. With this switch such a run exits
+ * non-zero. A decode error then ends the run too. Only a run whose cache write was accepted before it starts uses it.
+ */
+internal fun stopOnError(args: List<String>): List<String> = listOf("-xerror") + args
+
 private fun stripLineBreaks(s: String): String = s.filterNot { it == '\r' || it == '\n' }
 
 /**

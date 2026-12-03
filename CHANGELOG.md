@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **A track whose stream broke off is no longer kept as if it were complete.** When YouTube stopped sending part way and could not be reached again, the app could keep the first part as the whole track, so a later seek or resume in it got the wrong length or failed. Tested with JVM tests that fail without the change, with real ffmpeg.
+
 ## 1.3.1
 
 ### Fixed

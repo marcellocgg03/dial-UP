@@ -77,49 +77,67 @@ internal class PipeTee(
         args: List<String>,
         onFirstByte: () -> Unit = {},
     ): String? {
-        val proc = try {
-            launcher.startOwned(args)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: IOException) {
-            return ffmpegStartFailure(e)
-        }
+        // The cache decides before the start whether it takes this run (enabled, token not too big, not cached yet, a free
+        // part slot, a part file made). Only a run it took passes -xerror, so a run that broke off is never registered.
+        val holder = TeeHolder(cache?.openTee(token))
         try {
-            val stdout = proc.inputStream
-            val buf = ByteArray(PIPE_CHUNK)
-            // Wait for the first audio byte; headers go out only after it, so a dead start is a 502, not an empty 200.
-            val (firstLen, watchdogNote) = awaitFirstByte(proc, stdout, buf)
-            if (firstLen <= 0) return startFailure(proc, watchdogNote)
-            runCatching { onFirstByte() }
-            val first = buf.copyOf(firstLen)
-            // The tee copies exactly what the client is sent, so a complete run is the byte total a later Range can use.
-            val holder = TeeHolder(cache?.openTee(token))
-            if (holder.tee?.write(first, 0, first.size) == false) holder.tee = null
-            dlnaHeaders(call, entry)
-            out.status = 200
-            try {
-                call.respondBytesWriter(contentType = ContentType.parse(entry.mime), status = HttpStatusCode.OK) {
-                    try {
-                        writeFully(first, 0, first.size)
-                        out.bytes += first.size
-                        flush()
-                        pumpAndTee(this, proc, stdout, buf, holder, out)
-                    } catch (e: Throwable) {
-                        e.rethrowIfCancellation()
-                        // a write failure is the client hanging up; the finally below kills ffmpeg
-                        out.note = "client closed: ${e.javaClass.simpleName}"
-                    } finally {
-                        holder.tee?.abort()
-                        killAndWait(proc)
-                    }
-                }
-            } finally {
-                holder.tee?.abort()
+            val proc = try {
+                launcher.startOwned(if (holder.tee != null) stopOnError(args) else args)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IOException) {
+                return ffmpegStartFailure(e)
             }
-            return null
+            try {
+                return serveRun(call, entry, out, proc, holder, onFirstByte)
+            } finally {
+                killAndWait(proc)
+            }
         } finally {
-            killAndWait(proc)
+            // the part slot and part file go on every way out: a failed start, no first byte, a hang-up, a stall, a cancel
+            holder.tee?.abort()
         }
+    }
+
+    private suspend fun serveRun(
+        call: ApplicationCall,
+        entry: StreamEntry,
+        out: Outcome,
+        proc: Process,
+        holder: TeeHolder,
+        onFirstByte: () -> Unit,
+    ): String? {
+        val stdout = proc.inputStream
+        val buf = ByteArray(PIPE_CHUNK)
+        // Wait for the first audio byte; headers go out only after it, so a dead start is a 502, not an empty 200.
+        val (firstLen, watchdogNote) = awaitFirstByte(proc, stdout, buf)
+        if (firstLen <= 0) return startFailure(proc, watchdogNote)
+        runCatching { onFirstByte() }
+        val first = buf.copyOf(firstLen)
+        // The tee copies exactly what the client is sent, so a complete run is the byte total a later Range can use.
+        if (holder.tee?.write(first, 0, first.size) == false) holder.tee = null
+        dlnaHeaders(call, entry)
+        out.status = 200
+        try {
+            call.respondBytesWriter(contentType = ContentType.parse(entry.mime), status = HttpStatusCode.OK) {
+                try {
+                    writeFully(first, 0, first.size)
+                    out.bytes += first.size
+                    flush()
+                    pumpAndTee(this, proc, stdout, buf, holder, out)
+                } catch (e: Throwable) {
+                    e.rethrowIfCancellation()
+                    // a write failure is the client hanging up; the finally below kills ffmpeg
+                    out.note = "client closed: ${e.javaClass.simpleName}"
+                } finally {
+                    holder.tee?.abort()
+                    killAndWait(proc)
+                }
+            }
+        } finally {
+            holder.tee?.abort()
+        }
+        return null
     }
 
     /**
@@ -136,7 +154,7 @@ internal class PipeTee(
     ) {
         val stall = StallWatchdog(stallTimeoutMs, stallCheckMs)
         // Known and deferred to Phase 19 (see TODO.md): media WR-02, a stop or rebind cancels these watchdogs while the
-        // read stays blocked; media WR-03, a run whose input broke off can be cached as complete.
+        // read stays blocked.
         coroutineScope {
             val watchdog = launch {
                 stall.watch {
