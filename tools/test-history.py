@@ -58,7 +58,7 @@ OVERRIDES = {
     ("renderer", "SeekFallbackTest"): "Renderer.kt",
     ("renderer", "TimeHelpersTest"): "Renderer.kt",  # parseHms is in Renderer.kt
     ("renderer", "DirectProxyTest"): "OkHttpUpstreamFetcher.kt",
-    ("media", "CachingResolverTest"): "Resolver.kt",  # class CachingResolver is in Resolver.kt
+    ("media", "CachingResolverTest"): "Resolver.kt",  # class CachingResolver was written in Resolver.kt, now in CachingResolver.kt
     ("media", "MediaServerCacheTest"): "FileCache.kt",
 }
 
