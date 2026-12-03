@@ -94,6 +94,9 @@ class PipeRangeCache(private val dir: File, private val config: PipeRangeConfig)
         }
     }
 
+    /** How many part files hold a slot now (for tests: a finished or cancelled fill must leave none). */
+    internal fun openPartCount(): Int = synchronized(lock) { activeParts.size }
+
     /** Deletes an unfinished [part] and frees its slot. */
     fun discard(part: File) {
         synchronized(lock) {
