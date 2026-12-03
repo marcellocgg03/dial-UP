@@ -153,8 +153,6 @@ internal class PipeTee(
         out: Outcome,
     ) {
         val stall = StallWatchdog(stallTimeoutMs, stallCheckMs)
-        // Known and deferred to Phase 19 (see TODO.md): media WR-02, a stop or rebind cancels these watchdogs while the
-        // read stays blocked.
         coroutineScope {
             val watchdog = launch {
                 stall.watch {
@@ -162,34 +160,37 @@ internal class PipeTee(
                     proc.destroyForcibly() // the read below ends, the answer closes, the speaker sees the end
                 }
             }
-            while (true) {
-                // file writes stay on the IO dispatcher, never on the Ktor event loop
-                val n = withContext(Dispatchers.IO) {
-                    stall.readStarted()
-                    val k = try {
-                        stdout.read(buf)
-                    } finally {
-                        stall.readEnded()
-                    }
-                    val t = holder.tee
-                    if (t != null) {
-                        if (k > 0) {
-                            if (!t.write(buf, 0, k)) holder.tee = null
-                        } else if (k < 0) {
-                            // End of stream: register the complete run BEFORE the body ends, so a Range
-                            // that follows the last byte already finds it. Only a clean exit counts.
-                            val clean = runCatching { proc.waitFor(2, TimeUnit.SECONDS) && proc.exitValue() == 0 }
-                                .getOrDefault(false)
-                            if (clean) t.complete() else t.abort()
-                            holder.tee = null
+            // one killer for the whole pump: a stop or rebind cancels the read, which cannot end by itself
+            killOnCancel(proc) {
+                while (true) {
+                    // file writes stay on the IO dispatcher, never on the Ktor event loop
+                    val n = withContext(Dispatchers.IO) {
+                        stall.readStarted()
+                        val k = try {
+                            stdout.read(buf)
+                        } finally {
+                            stall.readEnded()
                         }
+                        val t = holder.tee
+                        if (t != null) {
+                            if (k > 0) {
+                                if (!t.write(buf, 0, k)) holder.tee = null
+                            } else if (k < 0) {
+                                // End of stream: register the complete run BEFORE the body ends, so a Range
+                                // that follows the last byte already finds it. Only a clean exit counts.
+                                val clean = runCatching { proc.waitFor(2, TimeUnit.SECONDS) && proc.exitValue() == 0 }
+                                    .getOrDefault(false)
+                                if (clean) t.complete() else t.abort()
+                                holder.tee = null
+                            }
+                        }
+                        k
                     }
-                    k
+                    if (n < 0) break
+                    channel.writeFully(buf, 0, n)
+                    out.bytes += n
+                    channel.flush()
                 }
-                if (n < 0) break
-                channel.writeFully(buf, 0, n)
-                out.bytes += n
-                channel.flush()
             }
             watchdog.cancel()
         }
@@ -205,7 +206,7 @@ internal class PipeTee(
                 proc.destroyForcibly()
             }
             try {
-                withContext(Dispatchers.IO) { stdout.read(buf) }
+                killOnCancel(proc) { withContext(Dispatchers.IO) { stdout.read(buf) } }
             } finally {
                 watchdog.cancel()
             }

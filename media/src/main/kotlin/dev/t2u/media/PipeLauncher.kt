@@ -1,12 +1,17 @@
 package dev.t2u.media
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -105,6 +110,29 @@ internal suspend fun killAndWait(proc: Process) {
     withContext(NonCancellable + Dispatchers.IO) {
         proc.destroyForcibly()
         runCatching { proc.waitFor(2, TimeUnit.SECONDS) }
+    }
+}
+
+/**
+ * Runs [block], a read of [proc]'s output, and kills [proc] if the block ends by cancellation or failure. A blocked read
+ * of a process's output cannot be interrupted by cancellation, so the kill is what ends it. The killer is a child that
+ * waits for the cancellation, so this works without the watchdog timers. A block that returns leaves [proc] alone, and
+ * the cancellation goes on.
+ */
+internal suspend fun <T> killOnCancel(proc: Process, block: suspend () -> T): T = coroutineScope {
+    val done = AtomicBoolean(false)
+    // UNDISPATCHED: the killer waits before the block starts. It resumes on IO, whatever the caller's dispatcher is doing.
+    val killer = launch(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) {
+        try {
+            awaitCancellation()
+        } finally {
+            if (!done.get()) proc.destroyForcibly()
+        }
+    }
+    try {
+        block().also { done.set(true) }
+    } finally {
+        killer.cancel()
     }
 }
 
