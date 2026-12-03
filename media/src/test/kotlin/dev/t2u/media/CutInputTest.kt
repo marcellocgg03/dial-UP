@@ -13,8 +13,8 @@ import java.io.OutputStream
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
-import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -105,7 +105,7 @@ class CutInputTest {
             "t", "a", "", "", 60.0, 0, "140",
         )
 
-        override fun invalidate(videoId: String) {}
+        override fun invalidate(videoId: String) = Unit
     }
 
     /**
@@ -140,13 +140,18 @@ class CutInputTest {
                 if (line.isEmpty()) break
                 if (line.startsWith("Range:", ignoreCase = true)) range = line.substringAfter(':').trim()
             }
-            val n = requests.computeIfAbsent(path) { AtomicInteger() }.getAndIncrement()
+            val first = requests.computeIfAbsent(path) { AtomicInteger() }.getAndIncrement() == 0
             val out = s.getOutputStream()
-            val first = n == 0
             if (path.startsWith("/cut") && !first) {
                 out.write("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
                 return
             }
+            val broken = first && (path.startsWith("/cut") || path.startsWith("/reconnect"))
+            send(out, range, broken)
+        }
+
+        /** The bytes [range] asks for (all when empty), or only the first half of them when [broken]; the connection then closes. */
+        private fun send(out: OutputStream, range: String, broken: Boolean) {
             val m = Regex("bytes=(\\d+)-(\\d*)").find(range)
             val a = m?.groupValues?.get(1)?.toInt() ?: 0
             val b = m?.groupValues?.get(2)?.toIntOrNull() ?: (file.size - 1)
@@ -155,8 +160,7 @@ class CutInputTest {
             if (m != null) head.append("Content-Range: bytes $a-$b/${file.size}\r\n")
             head.append("Content-Length: ${b - a + 1}\r\n\r\n")
             out.write(head.toString().toByteArray())
-            val cutHere = first && (path.startsWith("/cut") || path.startsWith("/reconnect"))
-            out.write(file, a, if (cutHere) (b - a + 1) / 2 else b - a + 1)
+            out.write(file, a, if (broken) (b - a + 1) / 2 else b - a + 1)
             out.flush()
         }
 
@@ -188,7 +192,7 @@ class CutInputTest {
         override suspend fun resolve(videoId: String): ResolvedInfo =
             ResolvedInfo(url, "m4a", "audio/mp4", emptyMap(), "t", "a", "", "", 60.0, 0, "140")
 
-        override fun invalidate(videoId: String) {}
+        override fun invalidate(videoId: String) = Unit
     }
 
     private fun serveReal(resolver: VideoResolver): MediaServer = MediaServer(
@@ -267,7 +271,7 @@ class CutInputTest {
                 "t", "a", "", "", 60.0, 0, "140",
             )
 
-            override fun invalidate(videoId: String) {}
+            override fun invalidate(videoId: String) = Unit
         })
         val healthy = get(ms, ms.registerVideo(VideoEntry("hhhhhhhhhhh", "adts")))
         assertEquals(200, healthy.status, "reported: $seen")
