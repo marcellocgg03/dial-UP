@@ -6,6 +6,7 @@
 
 - **A track whose stream broke off is no longer kept as if it were complete.** When YouTube stopped sending part way and could not be reached again, the app could keep the first part as the whole track, so a later seek or resume in it got the wrong length or failed. Tested with JVM tests that fail without the change, with real ffmpeg.
 - **A resume partway into a track no longer leaves the speaker waiting far past the limit.** When a speaker resumed partway into a track, the app could spend minutes building that part of the stream before it answered, and the speaker could be moved to another format meanwhile; it now gives up after 8 seconds and streams the track live. Tested with JVM tests that fail without the change.
+- **Stopping the bridge or a network change no longer leaves a silent ffmpeg running.** When ffmpeg had sent nothing yet, or had gone quiet, a stop or a Wi-Fi change could leave it running in the background, holding one of the app's ffmpeg slots. Tested with JVM tests that fail without the change.
 
 ## 1.3.1
 
