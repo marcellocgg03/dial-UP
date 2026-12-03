@@ -6,6 +6,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
@@ -19,34 +20,43 @@ internal class ColdFill(
      * returns null so the caller falls back to the live path (which then produces the usual 200 or 502). Bounded
      * three ways (a cold fill must not exhaust disk, time or part files): the file may not pass the per-token cap
      * (the token is then remembered as too big), the whole fill may not pass [PipeRangeConfig.coldFillTimeoutMs], and a
-     * cancelled request kills it.
+     * cancelled request kills it. One deadline, set when the fill has its part file, covers every attempt's input (a
+     * resolve) and every restart. Nothing wraps the whole call in a timeout: the promote step must not be cut in the middle.
+     * An attempt whose [PipeAttempt.fillable] is false (a download of the whole track) is skipped.
+     * [setRecovering] is told true while the fill runs, since nothing is sent until it ends; the caller ends it.
      * The cache also limits how many part files exist at once, so a fill may be refused outright.
      *
      * Only formats whose file output is byte-identical to their pipe output may be filled ([COLD_FILL_FORMATS]);
      * the offset the speaker holds indexes the pipe bytes. The adts equality is measured with ffmpeg 4.4.2 only;
      * the phone's ffmpeg 7.1.1 is checked in the device retest by comparing a fill's total with a plain GET.
      */
-    internal suspend fun coldFill(req: PipeRequest, cache: PipeRangeCache): CachedStream? {
+    internal suspend fun coldFill(req: PipeRequest, cache: PipeRangeCache, setRecovering: (Boolean) -> Unit): CachedStream? {
         // no permit: no fill; the live path that follows then answers 503
         val permit = (ffmpegSlots.take(req.token) as? FfmpegSlots.Take.Granted)?.permit ?: return null
         try {
-            return coldFillHoldingSlot(req, cache)
+            return coldFillHoldingSlot(req, cache, setRecovering)
         } finally {
             permit.release()
         }
     }
 
-    private suspend fun coldFillHoldingSlot(req: PipeRequest, cache: PipeRangeCache): CachedStream? {
+    private suspend fun coldFillHoldingSlot(req: PipeRequest, cache: PipeRangeCache, setRecovering: (Boolean) -> Unit): CachedStream? {
         val token = req.token
         val out = req.out
         val part = withContext(Dispatchers.IO) { cache.newPartFile() } ?: return null
+        setRecovering(true)
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(pipeRanges.coldFillTimeoutMs)
         var handedOver = false
         try {
             for (attempt in req.attempts) {
                 // the attempt's feed token goes once its process has been killed and waited for (the inner finally), or at once
                 // when it never started one; not before: ffmpeg reconnects to the feed inside one process
                 try {
-                    val input = when (val opened = attempt.openInput()) {
+                    if (!attempt.fillable()) continue // the live path that follows runs it
+                    val remainingMs = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())
+                    val opened = (if (remainingMs > 0) withTimeoutOrNull(remainingMs) { attempt.openInput() } else null)
+                        ?: return overBudget(out)
+                    val input = when (opened) {
                         is InputResult.Ready -> opened.args
                         is InputResult.Failed -> continue // the live path that follows a failed fill records the failure
                     }
@@ -60,9 +70,6 @@ internal class ColdFill(
                         return null // ffmpeg cannot be started: the live path that follows records it (ffmpegStartFailure) and answers
                     }
                     try {
-                        // Known and deferred to Phase 19 (see TODO.md): media WR-01, this time budget does not cover the attempt
-                        // inputs and the restarts of the ladder.
-                        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(pipeRanges.coldFillTimeoutMs)
                         while (true) {
                             val exited = withContext(Dispatchers.IO) { proc.waitFor(FILL_POLL_MS, TimeUnit.MILLISECONDS) }
                             if (exited) break
@@ -71,10 +78,7 @@ internal class ColdFill(
                                 out.note = "range fill passed the size cap"
                                 return null
                             }
-                            if (System.nanoTime() > deadline) {
-                                out.note = "range fill passed the ${pipeRanges.coldFillTimeoutMs} ms budget"
-                                return null
-                            }
+                            if (System.nanoTime() > deadline) return overBudget(out)
                         }
                         if (proc.exitValue() != 0 || part.length() == 0L) continue
                         if (part.length() > pipeRanges.maxBytesPerToken) {
@@ -94,6 +98,12 @@ internal class ColdFill(
         } finally {
             if (!handedOver) withContext(NonCancellable + Dispatchers.IO) { cache.discard(part) }
         }
+    }
+
+    /** The fill gave up at its deadline: the note says so, and the live path answers. */
+    private fun overBudget(out: Outcome): CachedStream? {
+        out.note = "range fill passed the ${pipeRanges.coldFillTimeoutMs} ms budget"
+        return null
     }
 
     companion object {

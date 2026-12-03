@@ -91,7 +91,12 @@ internal class PipeStreamer(
                 ),
             )
             files?.let { f ->
-                attempts += PipeAttempt("the yt-dlp download", input = { fileInputArgs(f.sourceFile(id).path, startAt, ffmpegLogLevel) })
+                attempts += PipeAttempt(
+                    "the yt-dlp download",
+                    input = { fileInputArgs(f.sourceFile(id).path, startAt, ffmpegLogLevel) },
+                    // a download takes minutes: inside the bounded cold fill only a source that is there already may be used
+                    fillable = { f.hasFinishedSource(id) },
+                )
                 // Node moves the last attempt to the front when the source is there already.
                 if (f.hasSource(id)) attempts.add(0, attempts.removeAt(attempts.lastIndex))
             }
@@ -145,16 +150,22 @@ internal class PipeStreamer(
             }
             return
         }
-        val cache = if (src is StreamSource.VideoPipe) rangeCache else null
-        if (cache != null && serveFromRangeCache(req, cache)) return
-        val permit = when (val taken = ffmpegSlots.take(token)) {
-            is FfmpegSlots.Take.Granted -> taken.permit
-            is FfmpegSlots.Take.Busy -> return respondBusy(call, out, taken.perToken)
-        }
+        // one signal for the rest of the request: the cold fill turns it on, the live path's first byte or the end turns it off
+        val setRecovering = recoveringSignal(onRecovering)
         try {
-            serveLive(req, cache, onRecovering)
+            val cache = if (src is StreamSource.VideoPipe) rangeCache else null
+            if (cache != null && serveFromRangeCache(req, cache, setRecovering)) return
+            val permit = when (val taken = ffmpegSlots.take(token)) {
+                is FfmpegSlots.Take.Granted -> taken.permit
+                is FfmpegSlots.Take.Busy -> return respondBusy(call, out, taken.perToken)
+            }
+            try {
+                serveLive(req, cache, setRecovering)
+            } finally {
+                permit.release()
+            }
         } finally {
-            permit.release()
+            setRecovering(false)
         }
     }
 
@@ -198,7 +209,7 @@ internal class PipeStreamer(
      * resolved or launched; a token with no finished run may get one bounded fill. A header parseRange rejects falls
      * through to the live path. True when the call was answered.
      */
-    private suspend fun serveFromRangeCache(req: PipeRequest, cache: PipeRangeCache): Boolean {
+    private suspend fun serveFromRangeCache(req: PipeRequest, cache: PipeRangeCache, setRecovering: (Boolean) -> Unit): Boolean {
         val call = req.call
         val entry = req.entry
         val token = req.token
@@ -213,8 +224,9 @@ internal class PipeStreamer(
         // No finished run for this token (the speaker hung up the first fetch, or this request overtook it).
         // A resume-type Range is worth one bounded fill into a temp file: then 206 with the true total.
         if (cached == null && isResumeRange(rangeHeader) && entry.format in COLD_FILL_FORMATS && !cache.isOversize(token)) {
-            val filled = coldFill.coldFill(req, cache)
+            val filled = coldFill.coldFill(req, cache, setRecovering)
             if (filled != null) {
+                setRecovering(false)
                 out.note = "range $rangeHeader of ${filled.size} bytes from a bounded fill"
                 serveFile(call, entry, filled.file, head = false, out, "range-fill")
                 return true
@@ -224,15 +236,10 @@ internal class PipeStreamer(
     }
 
     /** The attempt ladder for a live GET: the first attempt that produces a byte answers; 502 with every failure otherwise. */
-    private suspend fun serveLive(req: PipeRequest, cache: PipeRangeCache?, onRecovering: ((Boolean) -> Unit)? = null) {
+    private suspend fun serveLive(req: PipeRequest, cache: PipeRangeCache?, setRecovering: (Boolean) -> Unit) {
         val pipeTee = PipeTee(req.launcher, pipeStallTimeoutMs, minOf(5_000L, pipeStallTimeoutMs / 4).coerceAtLeast(10L))
         val failures = mutableListOf<String>()
-        val setRecovering = recoveringSignal(onRecovering)
-        try {
-            runLadder(req, cache, pipeTee, failures, setRecovering)
-        } finally {
-            setRecovering(false)
-        }
+        runLadder(req, cache, pipeTee, failures, setRecovering)
     }
 
     private suspend fun runLadder(
