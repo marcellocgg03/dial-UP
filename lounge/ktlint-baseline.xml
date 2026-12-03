@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<baseline version="1.0">
+    <file name="src/main/kotlin/dev/t2u/lounge/BindParams.kt">
+        <error line="6" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/main/kotlin/dev/t2u/lounge/InnerTubePlaylistRequestHandler.kt">
+        <error line="10" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/main/kotlin/dev/t2u/lounge/Player.kt">
+        <error line="5" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/main/kotlin/dev/t2u/lounge/VolumeRequest.kt">
+        <error line="1" column="1" source="standard:filename" />
+    </file>
+    <file name="src/main/kotlin/dev/t2u/lounge/YouTubeApp.kt">
+        <error line="10" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/main/kotlin/dev/t2u/lounge/YouTubeCastReceiver.kt">
+        <error line="10" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/test/kotlin/dev/t2u/lounge/PlayerTest.kt">
+        <error line="33" column="1" source="standard:spacing-between-declarations-with-annotations" />
+        <error line="38" column="1" source="standard:spacing-between-declarations-with-annotations" />
+        <error line="39" column="1" source="standard:spacing-between-declarations-with-annotations" />
+        <error line="40" column="1" source="standard:spacing-between-declarations-with-annotations" />
+    </file>
+    <file name="src/test/kotlin/dev/t2u/lounge/PlaylistTest.kt">
+        <error line="5" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/test/kotlin/dev/t2u/lounge/SessionTest.kt">
+        <error line="6" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/test/kotlin/dev/t2u/lounge/YouTubeAppTest.kt">
+        <error line="1400" column="1" source="standard:spacing-between-declarations-with-annotations" />
+        <error line="1401" column="1" source="standard:spacing-between-declarations-with-annotations" />
+    </file>
+    <file name="src/test/kotlin/dev/t2u/lounge/YouTubeCastReceiverTest.kt">
+        <error line="319" column="22" source="standard:wrapping" />
+        <error line="319" column="26" source="standard:wrapping" />
+        <error line="322" column="22" source="standard:wrapping" />
+    </file>
+</baseline>

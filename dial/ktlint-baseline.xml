@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<baseline version="1.0">
+    <file name="src/main/kotlin/dev/t2u/dial/DialServer.kt">
+        <error line="185" column="32" source="standard:wrapping" />
+        <error line="185" column="36" source="standard:wrapping" />
+        <error line="188" column="9" source="standard:wrapping" />
+        <error line="349" column="140" source="standard:max-line-length" />
+    </file>
+    <file name="src/test/kotlin/dev/t2u/dial/DialAccessTest.kt">
+        <error line="119" column="21" source="standard:wrapping" />
+        <error line="120" column="63" source="standard:wrapping" />
+    </file>
+    <file name="src/test/kotlin/dev/t2u/dial/DialServerStartSuspendingTest.kt">
+        <error line="6" column="1" source="standard:import-ordering" />
+    </file>
+</baseline>

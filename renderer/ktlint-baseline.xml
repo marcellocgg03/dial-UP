@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="utf-8"?>
+<baseline version="1.0">
+    <file name="src/main/kotlin/dev/t2u/renderer/Bridge.kt">
+        <error line="525" column="141" source="standard:max-line-length" />
+        <error line="596" column="141" source="standard:max-line-length" />
+    </file>
+    <file name="src/main/kotlin/dev/t2u/renderer/DataStore.kt">
+        <error line="100" column="131" source="standard:wrapping" />
+        <error line="100" column="141" source="standard:max-line-length" />
+        <error line="100" column="175" source="standard:wrapping" />
+    </file>
+    <file name="src/main/kotlin/dev/t2u/renderer/NetworkRebinder.kt">
+        <error line="146" column="141" source="standard:max-line-length" />
+    </file>
+    <file name="src/main/kotlin/dev/t2u/renderer/Ports.kt">
+        <error line="1" column="1" source="standard:filename" />
+    </file>
+    <file name="src/main/kotlin/dev/t2u/renderer/Renderer.kt">
+        <error line="119" column="141" source="standard:max-line-length" />
+        <error line="121" column="17" source="standard:backing-property-naming" />
+        <error line="2264" column="141" source="standard:max-line-length" />
+        <error line="2289" column="141" source="standard:max-line-length" />
+        <error line="2308" column="141" source="standard:max-line-length" />
+    </file>
+    <file name="src/main/kotlin/dev/t2u/renderer/RendererRegistry.kt">
+        <error line="12" column="1" source="standard:import-ordering" />
+        <error line="381" column="141" source="standard:max-line-length" />
+        <error line="663" column="9" source="standard:spacing-between-declarations-with-comments" />
+        <error line="715" column="1" source="standard:indent" />
+        <error line="716" column="1" source="standard:indent" />
+        <error line="716" column="5" source="standard:wrapping" />
+    </file>
+    <file name="src/main/kotlin/dev/t2u/renderer/UpnpTime.kt">
+        <error line="8" column="34" source="standard:function-expression-body" />
+    </file>
+    <file name="src/test/kotlin/dev/t2u/renderer/BridgeCharacterizationTest.kt">
+        <error line="715" column="22" source="standard:wrapping" />
+        <error line="715" column="26" source="standard:wrapping" />
+        <error line="718" column="24" source="standard:wrapping" />
+        <error line="718" column="69" source="standard:wrapping" />
+    </file>
+    <file name="src/test/kotlin/dev/t2u/renderer/BridgeGaplessTest.kt">
+        <error line="117" column="20" source="standard:wrapping" />
+        <error line="119" column="11" source="standard:wrapping" />
+        <error line="119" column="52" source="standard:wrapping" />
+        <error line="168" column="20" source="standard:wrapping" />
+        <error line="172" column="9" source="standard:wrapping" />
+    </file>
+    <file name="src/test/kotlin/dev/t2u/renderer/BridgeHideTest.kt">
+        <error line="107" column="1" source="standard:spacing-between-declarations-with-annotations" />
+    </file>
+    <file name="src/test/kotlin/dev/t2u/renderer/BridgeMediaWiringTest.kt">
+        <error line="10" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/test/kotlin/dev/t2u/renderer/BridgeRebindTest.kt">
+        <error line="9" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/test/kotlin/dev/t2u/renderer/BridgeRepairTest.kt">
+        <error line="10" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/test/kotlin/dev/t2u/renderer/BridgeSearchNowTest.kt">
+        <error line="7" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/test/kotlin/dev/t2u/renderer/ClearOnCastEndTest.kt">
+        <error line="156" column="1" source="standard:spacing-between-declarations-with-annotations" />
+    </file>
+    <file name="src/test/kotlin/dev/t2u/renderer/ClearSpeakerTest.kt">
+        <error line="46" column="1" source="standard:spacing-between-declarations-with-annotations" />
+        <error line="49" column="1" source="standard:spacing-between-declarations-with-annotations" />
+    </file>
+    <file name="src/test/kotlin/dev/t2u/renderer/ConfigFileTest.kt">
+        <error line="5" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/test/kotlin/dev/t2u/renderer/DirectProxyTest.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/test/kotlin/dev/t2u/renderer/FormatChainTest.kt">
+        <error line="10" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/test/kotlin/dev/t2u/renderer/GaplessLearningTest.kt">
+        <error line="9" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/test/kotlin/dev/t2u/renderer/GaplessTest.kt">
+        <error line="576" column="33" source="standard:op-spacing" />
+    </file>
+    <file name="src/test/kotlin/dev/t2u/renderer/IdleDisconnectTest.kt">
+        <error line="34" column="1" source="standard:spacing-between-declarations-with-annotations" />
+    </file>
+    <file name="src/test/kotlin/dev/t2u/renderer/ManualSpeakersTest.kt">
+        <error line="171" column="1" source="standard:spacing-between-declarations-with-annotations" />
+    </file>
+    <file name="src/test/kotlin/dev/t2u/renderer/PlaybackFailureTest.kt">
+        <error line="8" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/test/kotlin/dev/t2u/renderer/PlaybackRulesTest.kt">
+        <error line="5" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/test/kotlin/dev/t2u/renderer/ReceiverRevivalTest.kt">
+        <error line="49" column="1" source="standard:spacing-between-declarations-with-annotations" />
+        <error line="50" column="1" source="standard:spacing-between-declarations-with-annotations" />
+        <error line="51" column="1" source="standard:spacing-between-declarations-with-annotations" />
+        <error line="52" column="1" source="standard:spacing-between-declarations-with-annotations" />
+        <error line="89" column="1" source="standard:spacing-between-declarations-with-annotations" />
+    </file>
+    <file name="src/test/kotlin/dev/t2u/renderer/RendererCharacterizationTest.kt">
+        <error line="8" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/test/kotlin/dev/t2u/renderer/RendererRegistryTest.kt">
+        <error line="49" column="1" source="standard:spacing-between-declarations-with-annotations" />
+        <error line="55" column="1" source="standard:spacing-between-declarations-with-annotations" />
+        <error line="56" column="1" source="standard:spacing-between-declarations-with-annotations" />
+    </file>
+    <file name="src/test/kotlin/dev/t2u/renderer/RendererTest.kt">
+        <error line="16" column="1" source="standard:import-ordering" />
+        <error line="65" column="1" source="standard:spacing-between-declarations-with-annotations" />
+        <error line="82" column="1" source="standard:spacing-between-declarations-with-annotations" />
+    </file>
+    <file name="src/test/kotlin/dev/t2u/renderer/SeekPositionTest.kt">
+        <error line="19" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/test/kotlin/dev/t2u/renderer/TrackEndTest.kt">
+        <error line="13" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/test/kotlin/dev/t2u/renderer/UnplayableTrackTest.kt">
+        <error line="8" column="1" source="standard:import-ordering" />
+    </file>
+</baseline>

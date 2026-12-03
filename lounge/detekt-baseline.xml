@@ -1,0 +1,34 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ComplexCondition:SessionTest.kt:SessionTest.DyingReaderNet$isRpc &amp;&amp; resp.isSuccessful &amp;&amp; this.armed.get() &amp;&amp; wrapped.getAndIncrement() &lt; limit</ID>
+    <ID>ComplexCondition:YouTubeApp.kt:YouTubeApp$nowPlayingChanged || (statusChanged &amp;&amp; (previous == null || previous.senderCode != PlayerStatus.PLAYING.code))</ID>
+    <ID>ComplexCondition:YouTubeCastReceiver.kt:YouTubeCastReceiver$status != "running" || server == null || config == null || id == null</ID>
+    <ID>CyclomaticComplexMethod:BindParams.kt:BindParams$@Synchronized fun toQueryString: String</ID>
+    <ID>CyclomaticComplexMethod:FakeLoungeServer.kt:FakeLoungeServer$private fun Application.routes</ID>
+    <ID>CyclomaticComplexMethod:InnerTubePlaylistRequestHandler.kt:InnerTubePlaylistRequestHandler.Companion$fun videoArrays: String</ID>
+    <ID>CyclomaticComplexMethod:PlayerTest.kt:PlayerTest$@Test fun noPlayerLogCarriesExceptionText</ID>
+    <ID>CyclomaticComplexMethod:RpcLongPoll.kt:RpcLongPoll$private suspend fun rpcLoop</ID>
+    <ID>CyclomaticComplexMethod:SessionSendQueue.kt:SessionSendQueue$private suspend fun process</ID>
+    <ID>CyclomaticComplexMethod:YouTubeApp.kt:YouTubeApp$private fun handlePlayerStateEvent</ID>
+    <ID>LargeClass:PlayerTest.kt:PlayerTest</ID>
+    <ID>LargeClass:SessionTest.kt:SessionTest</ID>
+    <ID>LargeClass:YouTubeApp.kt:YouTubeApp</ID>
+    <ID>LargeClass:YouTubeAppTest.kt:YouTubeAppTest</ID>
+    <ID>LongMethod:SessionSendQueue.kt:SessionSendQueue$private suspend fun process</ID>
+    <ID>MatchingDeclarationName:VolumeRequest.kt:DirectedVolume</ID>
+    <ID>MaxLineLength:Session.kt:Session$*</ID>
+    <ID>NestedBlockDepth:SessionSendQueue.kt:SessionSendQueue$private suspend fun process</ID>
+    <ID>ThrowsCount:LoungeApi.kt:LoungeApi$suspend fun requestPairingCode: String</ID>
+    <ID>ThrowsCount:RpcLongPoll.kt:RpcLongPoll$private suspend fun openRpcStream: Opened</ID>
+    <ID>ThrowsCount:Session.kt:Session$suspend fun begin</ID>
+    <ID>ThrowsCount:YouTubeApp.kt:YouTubeApp$suspend fun launch: String</ID>
+    <ID>TooManyFunctions:FakeLoungeServer.kt:FakeLoungeServer : AutoCloseable</ID>
+    <ID>TooManyFunctions:Player.kt:Player</ID>
+    <ID>TooManyFunctions:Playlist.kt:Playlist</ID>
+    <ID>TooManyFunctions:Session.kt:Session</ID>
+    <ID>TooManyFunctions:YouTubeApp.kt:YouTubeApp</ID>
+    <ID>TooManyFunctions:YouTubeCastReceiver.kt:YouTubeCastReceiver : CastReceiver</ID>
+  </CurrentIssues>
+</SmellBaseline>

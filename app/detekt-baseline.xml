@@ -1,0 +1,88 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ComplexCondition:CardText.kt:speaker.status != PlayerStatus.PLAYING &amp;&amp; speaker.status != PlayerStatus.PAUSED &amp;&amp; !(speaker.status == PlayerStatus.STOPPED &amp;&amp; speaker.queueHasCurrent)</ID>
+    <ID>ComplexCondition:EvidenceLog.kt:EvidenceLine$c &lt; ' ' || c == '\u007F' || c == ' ' || c == ' '</ID>
+    <ID>ComplexCondition:ReleaseList.kt:segments.any { it == "." || it == ".." || it.lowercase() == "%2e" || it.lowercase() == "%2e%2e" }</ID>
+    <ID>ComplexCondition:ReleaseList.kt:v == null &amp;&amp; tag == ROLLING_NIGHTLY_TAG &amp;&amp; channel == UpdateChannel.NIGHTLY &amp;&amp; flag(o["prerelease"]) == true</ID>
+    <ID>ComplexCondition:ResolverFeature.kt:ResolverFeature$passes.isEmpty() || passes.any { it != "default" &amp;&amp; it != "cache" } || passes.toSet().size != passes.size</ID>
+    <ID>CyclomaticComplexMethod:CardText.kt:fun audioFormatLabel: String?</ID>
+    <ID>CyclomaticComplexMethod:EvidenceLog.kt:EvidenceLine$private fun quote</ID>
+    <ID>CyclomaticComplexMethod:EvidenceLog.kt:EvidenceLine$private fun value</ID>
+    <ID>CyclomaticComplexMethod:LogLevel.kt:fun levelOf: LogLevel</ID>
+    <ID>CyclomaticComplexMethod:RegexLiteralsAndroidTest.kt:RegexLiteralsAndroidTest$private fun literalsIn: List&lt;Literal&gt;</ID>
+    <ID>CyclomaticComplexMethod:RegexLiteralsAndroidTest.kt:RegexLiteralsAndroidTest$private fun withoutTemplates: String</ID>
+    <ID>CyclomaticComplexMethod:ReleaseList.kt:fun newestRelease: Release?</ID>
+    <ID>CyclomaticComplexMethod:ResolverFeature.kt:ResolverFeature$private fun handleResolveSet: CommandReply</ID>
+    <ID>CyclomaticComplexMethod:ResolverFeature.kt:ResolverFeature$private fun runResolveSet</ID>
+    <ID>CyclomaticComplexMethod:SemVer.kt:SemVer$override fun compareTo: Int</ID>
+    <ID>CyclomaticComplexMethod:SemVer.kt:SemVer.Companion$fun parse: SemVer?</ID>
+    <ID>CyclomaticComplexMethod:Settings.kt:fun parseSettings: ParsedSettings</ID>
+    <ID>CyclomaticComplexMethod:Settings.kt:private fun settingsJson: JsonObject</ID>
+    <ID>CyclomaticComplexMethod:SpeakerCard.kt:@Composable fun SpeakerCard</ID>
+    <ID>CyclomaticComplexMethod:SpeakersDialogs.kt:@Composable internal fun SpeakersDialogs</ID>
+    <ID>EmptyElseBlock:BridgeToggleTest.kt:BridgeToggleTest.FakeBridge$if (stops) body()</ID>
+    <ID>FunctionOnlyReturningConstant:DebugFeatures.kt:DebugFeatures$@Suppress("UNUSED_PARAMETER") fun warmUpVideoId: String?</ID>
+    <ID>LargeClass:SettingsPresenterTest.kt:SettingsPresenterTest</ID>
+    <ID>LongMethod:CastFeature.kt:CastFeature$private suspend fun startBridge</ID>
+    <ID>LongMethod:Header.kt:@OptIn(ExperimentalComposeUiApi::class) @Composable fun Header</ID>
+    <ID>LongMethod:MainScreen.kt:@OptIn(ExperimentalComposeUiApi::class) @Composable fun MainScreen</ID>
+    <ID>LongMethod:PairDialog.kt:@Composable internal fun PairDialog</ID>
+    <ID>LongMethod:ResolverFeature.kt:ResolverFeature$private fun runResolveSet</ID>
+    <ID>LongMethod:RestartCard.kt:@OptIn(ExperimentalComposeUiApi::class) @Composable fun RestartCard</ID>
+    <ID>LongMethod:SettingsTab.kt:@Composable fun SettingsTab</ID>
+    <ID>LongMethod:SpeakerCard.kt:@Composable fun SpeakerCard</ID>
+    <ID>LongMethod:SpeakersUiState.kt:@Composable internal fun rememberSpeakersUiState: SpeakersUiState</ID>
+    <ID>MatchingDeclarationName:BridgeStarter.kt:StartOrigin</ID>
+    <ID>MatchingDeclarationName:RebindDecision.kt:RebindAction</ID>
+    <ID>MatchingDeclarationName:TetherInterface.kt:TetherCandidate</ID>
+    <ID>MatchingDeclarationName:Thumbnail.kt:ThumbnailLoader</ID>
+    <ID>MatchingDeclarationName:YtDlpJobPolicy.kt:YtDlpJobAction</ID>
+    <ID>MaxLineLength:AddSpeakerDialog.kt:Text("Enter the renderer's IP address on this LAN. If it is ever re-assigned, the renderer may need to be re-added. $ADD_BY_ADDRESS_PAIR_HINT")</ID>
+    <ID>MaxLineLength:AppModel.kt:AppModel$/** The pinned speakers, in the order they were pinned; the store lives with the process, so the list is right with the bridge off too. */</ID>
+    <ID>MaxLineLength:AppUpdateModel.kt:fun</ID>
+    <ID>MaxLineLength:BindableNetwork.kt:*</ID>
+    <ID>MaxLineLength:BridgeControl.kt:BridgeControl$(ServiceHub.service?.evidence ?: offlineEvidence(app.filesDir)).event("maintenance", mapOf("state" to "end", "source" to source))</ID>
+    <ID>MaxLineLength:BridgeControl.kt:BridgeControl$*</ID>
+    <ID>MaxLineLength:BridgeDownNotifier.kt:BridgeDownNotifier.Companion$/** Its own PendingIntent request code: 0 to 3 are taken by the bridge notification and its Stop, the guest notices and the update notice. */</ID>
+    <ID>MaxLineLength:CardIcons.kt:glyph("Pin", "M16,9V4l1,0c0.55,0 1,-0.45 1,-1v0c0,-0.55 -0.45,-1 -1,-1H7C6.45,2 6,2.45 6,3v0c0,0.55 0.45,1 1,1l1,0v5c0,1.66 -1.34,3 -3,3h0v2h5.97v7l1,1l1,-1v-7H19v-2h0C17.34,12 16,10.66 16,9z")</ID>
+    <ID>MaxLineLength:CastFeature.kt:CastFeature$/** True while the bridge is inside a multicast renderer-search reply window, and during a start's settle wait (no gap in the spinner). */</ID>
+    <ID>MaxLineLength:CastFeature.kt:CastFeature$h.evidence.event("guest-notice", mapOf("speaker" to speaker, "basis" to if (notice.seenOnLan) "lan-address" else "name-only"))</ID>
+    <ID>MaxLineLength:CastFeature.kt:CastFeature$val</ID>
+    <ID>MaxLineLength:FailureBudget.kt:FailureBudget$/** Counts one failed attempt: [FailureStep.RETRY] below the limit, [FailureStep.GIVE_UP] exactly once at it, then [FailureStep.ALREADY_GAVE_UP]. */</ID>
+    <ID>MaxLineLength:GuardedRun.kt:/** The fields of a `feature-error` event whose message is a text line (a store's warn callback): where and the line cut to 200 characters. */</ID>
+    <ID>MaxLineLength:GuestNotifier.kt:*</ID>
+    <ID>MaxLineLength:LogArchive.kt:LogArchive$/** The `ts` of the last complete line, read from the end of the file (the last 16 KiB, which holds at least one line of at most 8 KiB). */</ID>
+    <ID>MaxLineLength:LogLevel.kt:val unknownToken = fields["server"] == "media" &amp;&amp; isUnregisteredTokenMiss(status, fields["label"] as? String, fields["note"] as? String)</ID>
+    <ID>MaxLineLength:MediaBufferDir.kt:onEvent = { fields -&gt; (ServiceHub.service?.evidence ?: EvidenceLog.shared(eventLogDir(context.filesDir))).event("filebuild", fields) }</ID>
+    <ID>MaxLineLength:NetworkMonitor.kt:NetworkMonitor.&lt;no name provided&gt;$evidence.event("net", mapOf("event" to "tether", "tracked" to synchronized(lock) { tracker.currentIp }, "iface" to iface))</ID>
+    <ID>MaxLineLength:NetworkResume.kt:NetworkResumeReceiver$/** Receives the Wi-Fi network events of [NetworkResume.arm] and decides off the main thread (`goAsync`); acts only while armed, with the switch on, and with an address the bridge can bind to ([hasBindableNetwork], the rule every start gate uses). */</ID>
+    <ID>MaxLineLength:PairDialog.kt:*</ID>
+    <ID>MaxLineLength:PairDialog.kt:Row</ID>
+    <ID>MaxLineLength:PairDialog.kt:shown == null</ID>
+    <ID>MaxLineLength:ReleaseList.kt:*</ID>
+    <ID>MaxLineLength:RestartPrompt.kt:fun</ID>
+    <ID>MaxLineLength:Settings.kt:AppSettingsData$/** App-only: a new install has been asked once, at first launch, whether yt-dlp may be updated. Any answer sets it; an earlier install counts as asked. */</ID>
+    <ID>MaxLineLength:Settings.kt:KEY_BRIDGE_ENABLED</ID>
+    <ID>MaxLineLength:SettingsPresenter.kt:SettingsPresenter$/** A renderer was renamed or reset while something is cast: the new name is used at the next bridge start, so the restart card is shown. */</ID>
+    <ID>MaxLineLength:SettingsPresenter.kt:SettingsPresenter$/** Preparing the next track while one plays; the bridge reads it at start, so the restart card shows. Returns whether a restart is needed. */</ID>
+    <ID>MaxLineLength:SettingsTab.kt:"direct" -&gt; "Plays the original audio with minimal processing. Some renderers may not support it, and skipping within long tracks can be very slow."</ID>
+    <ID>MaxLineLength:SettingsTab.kt:"mp4" -&gt; "Prepares a file before playing, making it easier for your renderer to skip within a track. Starting can take longer and uses phone storage."</ID>
+    <ID>MaxLineLength:SettingsTab.kt:internal</ID>
+    <ID>MaxLineLength:ShareLogActivity.kt:ShareLogActivity$*</ID>
+    <ID>MaxLineLength:SpeakerCard.kt:// the overflow menu: Rename on every card but a Sonos group's (its name comes from its speakers'). Hide is offered while the speaker answers and on the greyed card of a saved one;</ID>
+    <ID>MaxLineLength:UpdateCard.kt:Text("Checks GitHub for a newer DialUP release when the app is opened and once a day in the background, and notifies you once per release")</ID>
+    <ID>MaxLineLength:UpdateNotifier.kt:UpdateCheckJob$/** Schedules a periodic job (24 h, flex 6 h, any network, persisted) unless one is pending; scheduling again would restart the period. */</ID>
+    <ID>TooManyFunctions:AppModel.kt:AppModel</ID>
+    <ID>TooManyFunctions:BridgeService.kt:BridgeService : ServiceSpikeHost</ID>
+    <ID>TooManyFunctions:CastFeature.kt:CastFeature : SpikeFeatureCastCountSourceNetworkStateSource</ID>
+    <ID>TooManyFunctions:CastFeature.kt:CastFeature$RebindHost : RebindTarget</ID>
+    <ID>TooManyFunctions:MediaFeature.kt:MediaFeature : SpikeFeature</ID>
+    <ID>TooManyFunctions:RebindApplier.kt:RebindTarget</ID>
+    <ID>TooManyFunctions:ResolverFeature.kt:ResolverFeature : SpikeFeature</ID>
+    <ID>TooManyFunctions:SettingsPresenter.kt:SettingsPresenter</ID>
+    <ID>TooManyFunctions:SettingsTab.kt:dev.dialup.app.ui.SettingsTab.kt</ID>
+    <ID>VariableNaming:FeatureErrorSitesTest.kt:FeatureErrorSitesTest$/** Files still to be routed; the plan ends with this empty. */ private val PENDING_FILES: Set&lt;String&gt; = emptySet()</ID>
+  </CurrentIssues>
+</SmellBaseline>

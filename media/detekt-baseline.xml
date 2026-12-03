@@ -1,0 +1,60 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ComplexCondition:DirectRelay.kt:DirectRelay$first &lt; w.start || first &gt;= w.total || last &gt; w.end || last &lt; first</ID>
+    <ID>ComplexCondition:DirectRelay.kt:DirectRelay$held != null &amp;&amp; span.first &gt;= held.start &amp;&amp; span.first &lt; held.total &amp;&amp; minOf(span.last, held.total - 1) &lt;= held.end</ID>
+    <ID>ComplexCondition:FileCache.kt:FileCache$eligible &amp;&amp; limit &gt; 0 &amp;&amp; size &lt;= limit &amp;&amp; total - evictable &lt;= limit - size</ID>
+    <ID>ComplexCondition:FileCache.kt:FileCache$name !in uncached || name in keep || pins.containsKey(name) || idOf(name) in recentIds</ID>
+    <ID>ComplexCondition:FileCache.kt:FileCache$source in present &amp;&amp; source !in keep &amp;&amp; !pins.containsKey(source) &amp;&amp; !busy(id)</ID>
+    <ID>ComplexCondition:MediaServer.kt:MediaServer$relay == null || id == null || !own || (method != HttpMethod.Get &amp;&amp; method != HttpMethod.Head)</ID>
+    <ID>ComplexCondition:MediaServerPipeTest.kt:MediaServerPipeTest$(launcher.inner.liveCount() &gt; 0 || server.ffmpegInUse() &gt; 0 || bufferDir.list().orEmpty().isNotEmpty()) &amp;&amp; System.nanoTime() &lt; deadline</ID>
+    <ID>ComplexCondition:PipeStreamer.kt:PipeStreamer$cached == null &amp;&amp; isResumeRange(rangeHeader) &amp;&amp; entry.format in COLD_FILL_FORMATS &amp;&amp; !cache.isOversize(token)</ID>
+    <ID>CyclomaticComplexMethod:BufferedPipe.kt:BufferedPipe$internal suspend fun serveBuffered</ID>
+    <ID>CyclomaticComplexMethod:ColdFill.kt:ColdFill$private suspend fun coldFillHoldingSlot: CachedStream?</ID>
+    <ID>CyclomaticComplexMethod:FeedRelay.kt:FeedRelay$suspend fun serve</ID>
+    <ID>CyclomaticComplexMethod:FileCache.kt:FileCache$fun prune: Int</ID>
+    <ID>CyclomaticComplexMethod:FileCache.kt:FileCache$fun publish: Boolean</ID>
+    <ID>CyclomaticComplexMethod:FileCache.kt:FileCache$fun scan: CacheInfo</ID>
+    <ID>CyclomaticComplexMethod:FileCache.kt:FileCache$private fun pruneUncached: Int</ID>
+    <ID>CyclomaticComplexMethod:FileCache.kt:fun migrateCacheDir: Int</ID>
+    <ID>CyclomaticComplexMethod:MediaServer.kt:MediaServer$private suspend fun handle</ID>
+    <ID>CyclomaticComplexMethod:PipeStreamer.kt:PipeStreamer$suspend fun serve</ID>
+    <ID>EmptyElseBlock:MediaServerCharacterizationTest.kt:MediaServerCharacterizationTest$if (!fillDone) Thread.sleep(10)</ID>
+    <ID>EmptyFunctionBlock:FfmpegCapacityTest.kt:FfmpegCapacityTest.&lt;no name provided&gt;${}</ID>
+    <ID>EmptyFunctionBlock:FfmpegLimitTest.kt:FfmpegLimitTest.SilentProcess${}</ID>
+    <ID>EmptyFunctionBlock:FileBuilderActiveTest.kt:FileBuilderActiveTest.&lt;no name provided&gt;${}</ID>
+    <ID>EmptyFunctionBlock:MediaKnobsTest.kt:MediaKnobsTest.&lt;no name provided&gt;${}</ID>
+    <ID>EmptyFunctionBlock:MediaServerCacheTest.kt:MediaServerCacheTest.StubResolver${}</ID>
+    <ID>EmptyFunctionBlock:MediaServerDirectTest.kt:MediaServerDirectTest.&lt;no name provided&gt;${}</ID>
+    <ID>EmptyFunctionBlock:PipeStreamer.kt:PipeStreamer.&lt;no name provided&gt;${}</ID>
+    <ID>EmptyFunctionBlock:ProcessOwnershipTest.kt:ProcessOwnershipTest.&lt;no name provided&gt;${}</ID>
+    <ID>EmptyFunctionBlock:YtDlpSourceDownloaderTimeoutTest.kt:YtDlpSourceDownloaderTimeoutTest.&lt;no name provided&gt;${}</ID>
+    <ID>LargeClass:MediaServerLadderTest.kt:MediaServerLadderTest</ID>
+    <ID>LargeClass:YtDlpUpdaterTest.kt:YtDlpUpdaterTest</ID>
+    <ID>LongMethod:BufferedPipe.kt:BufferedPipe$internal suspend fun serveBuffered</ID>
+    <ID>LongMethod:FeedRelay.kt:FeedRelay$suspend fun serve</ID>
+    <ID>LongMethod:MediaServer.kt:MediaServer$private suspend fun handle</ID>
+    <ID>MatchingDeclarationName:Formats.kt:FormatSpec</ID>
+    <ID>MatchingDeclarationName:RangeParser.kt:ByteRange</ID>
+    <ID>MatchingDeclarationName:ResolveStats.kt:PassSummary</ID>
+    <ID>MaxLineLength:DirectRelay.kt:DirectRelay$private suspend</ID>
+    <ID>MaxLineLength:FeedRelay.kt:FeedRelay$*</ID>
+    <ID>MaxLineLength:FeedRelay.kt:FeedRelay$/** A new lookup. [dropKnown] forgets the remembered URL first (a refused one); the background refresh keeps it until the new one lands. */</ID>
+    <ID>MaxLineLength:FeedTokens.kt:FeedTokens$*</ID>
+    <ID>MaxLineLength:FileCache.kt:val entries = ((if (newManifest.isFile) newManifest.readLines() else emptyList()) + oldManifest.readLines()).filter { it.isNotBlank() }</ID>
+    <ID>MaxLineLength:MediaServer.kt:MediaServer$/** The source ffmpeg reads for a video pipe: this server, which asks YouTube per request (see [FeedRelay]). Null without a resolver and fetcher. */</ID>
+    <ID>MaxLineLength:MediaServer.kt:MediaServer$if (resolver != null &amp;&amp; upstream != null) FeedRelay(resolver, upstream, refreshMarginMs = feedRefreshMarginMs, cutMarginMs = feedCutMarginMs) else null</ID>
+    <ID>MaxLineLength:MediaServerRecords.kt:/** Does an attempt's failure line say that YouTube refused or expired the stream (ffmpeg "Server returned 403", yt-dlp "HTTP Error 403")? */</ID>
+    <ID>MaxLineLength:YtDlpUpdater.kt:YtDlpUpdater$/** Guards the schedule decisions, held briefly and never across an update: the loop and an alarm tick ([runIfDue]) for one deadline decide once. */</ID>
+    <ID>NestedBlockDepth:ColdFill.kt:ColdFill$private suspend fun coldFillHoldingSlot: CachedStream?</ID>
+    <ID>RethrowCaughtException:YtDlpSourceDownloader.kt:YtDlpSourceDownloader$throw e</ID>
+    <ID>ThrowsCount:FileCache.kt:fun migrateCacheDir: Int</ID>
+    <ID>ThrowsCount:YtDlpSourceDownloader.kt:YtDlpSourceDownloader$override suspend fun download</ID>
+    <ID>TooManyFunctions:FileBuilds.kt:FileBuilder</ID>
+    <ID>TooManyFunctions:FileCache.kt:FileCache</ID>
+    <ID>TooManyFunctions:MediaServer.kt:MediaServer : MediaRegistrar</ID>
+    <ID>TooManyFunctions:PipeRangeCache.kt:PipeRangeCache</ID>
+    <ID>TooManyFunctions:YtDlpUpdater.kt:YtDlpUpdater</ID>
+  </CurrentIssues>
+</SmellBaseline>
