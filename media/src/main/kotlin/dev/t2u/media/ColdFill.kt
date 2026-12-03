@@ -7,8 +7,10 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 /** The bounded range fill of a cold video token: one ffmpeg run into a part file, registered in the range cache. */
 internal class ColdFill(
@@ -43,10 +45,9 @@ internal class ColdFill(
     private suspend fun coldFillHoldingSlot(req: PipeRequest, cache: PipeRangeCache, setRecovering: (Boolean) -> Unit): CachedStream? {
         val token = req.token
         val out = req.out
-        val part = withContext(Dispatchers.IO) { cache.newPartFile() } ?: return null
+        val part = openPart(cache) ?: return null
         setRecovering(true)
         val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(pipeRanges.coldFillTimeoutMs)
-        var handedOver = false
         try {
             for (attempt in req.attempts) {
                 // the attempt's feed token goes once its process has been killed and waited for (the inner finally), or at once
@@ -88,7 +89,6 @@ internal class ColdFill(
                     } finally {
                         killAndWait(proc)
                     }
-                    handedOver = true
                     return withContext(Dispatchers.IO) { cache.promote(token, part) }
                 } finally {
                     attempt.release()
@@ -96,8 +96,26 @@ internal class ColdFill(
             }
             return null
         } finally {
-            if (!handedOver) withContext(NonCancellable + Dispatchers.IO) { cache.discard(part) }
+            // always: after a promote the slot and the file are gone already and this does nothing, and a cancel that stops
+            // the call before the promote runs, or discards its result, must not leave the part behind
+            withContext(NonCancellable + Dispatchers.IO) { cache.discard(part) }
         }
+    }
+
+    /**
+     * A new part file, or null when the cache refuses one. `withContext` discards its result when the caller is cancelled as
+     * it resumes, so the block leaves the file in a holder (as [startOwned] does for a process) and a cancel frees it here.
+     */
+    private suspend fun openPart(cache: PipeRangeCache): File? {
+        val holder = AtomicReference<File?>()
+        var made = false
+        try {
+            withContext(Dispatchers.IO) { holder.set(cache.newPartFile()) }
+            made = true
+        } finally {
+            if (!made) holder.get()?.let { cache.discard(it) }
+        }
+        return holder.get()
     }
 
     /** The fill gave up at its deadline: the note says so, and the live path answers. */
