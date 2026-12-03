@@ -169,6 +169,12 @@ class FileBuilder(
         return isFinished(path) || synchronized(lock) { sourceJobs.containsKey(videoId) }
     }
 
+    /**
+     * True when the source of [videoId] is downloaded already. Unlike [hasSource], a download that is still running does not
+     * count: using the source then would wait for the download.
+     */
+    fun hasFinishedSource(videoId: String): Boolean = isFinished(sourcePath(videoId))
+
     private fun sourcePath(videoId: String): File = File(dir, "${requireVideoId(videoId)}.source")
 
     private fun isFinished(file: File): Boolean = file.isFile && file.length() > 0

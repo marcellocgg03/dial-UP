@@ -25,8 +25,14 @@ internal class Outcome {
  * One way of getting ffmpeg its input: [input] is evaluated when the attempt starts (it may resolve or throw).
  * [release] hands back what [input] made (a feed token) and is called once the attempt is over: its ffmpeg process has been
  * killed and waited for, or it never started one. It must be safe to call after an [input] that failed, and twice.
+ * [fillable] is false when the attempt may not run inside a bounded cold fill (a download of the whole track).
  */
-internal class PipeAttempt(val name: String, val input: suspend () -> List<String>, val release: () -> Unit = {})
+internal class PipeAttempt(
+    val name: String,
+    val input: suspend () -> List<String>,
+    val release: () -> Unit = {},
+    val fillable: () -> Boolean = { true },
+)
 
 /** One pipe request as the ladders see it: the call, what it asks for, how to start ffmpeg, and the attempts to try in order. */
 internal class PipeRequest(
