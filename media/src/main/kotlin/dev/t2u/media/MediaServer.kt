@@ -55,7 +55,7 @@ import java.util.concurrent.atomic.AtomicReference
 class MediaServer(
     host: String,
     private val port: Int,
-    private val launcher: PipeLauncher?,
+    launcher: PipeLauncher?,
     private val onRequest: (MediaRequest) -> Unit,
     private val bufferDir: File? = null,
     private val resolver: VideoResolver? = null,
@@ -63,16 +63,16 @@ class MediaServer(
     private val upstream: UpstreamFetcher? = null,
     private val files: FileBuilder? = null,
     private val prepareTimeoutMs: Long = 120_000,
-    private val mp3Bitrate: String = MP3_BITRATE,
-    private val ffmpegLogLevel: String = "error",
+    mp3Bitrate: String = MP3_BITRATE,
+    ffmpegLogLevel: String = "error",
     /** Which resolved URLs ffmpeg may read; the default is the direct proxy's googlevideo rule. */
-    private val ffmpegUrlPolicy: FfmpegUrlPolicy = FfmpegUrlPolicy.GOOGLEVIDEO,
+    ffmpegUrlPolicy: FfmpegUrlPolicy = FfmpegUrlPolicy.GOOGLEVIDEO,
     /** The most ffmpeg processes the server runs at once for GETs. */
-    private val maxConcurrentFfmpeg: Int = MAX_CONCURRENT_FFMPEG,
+    maxConcurrentFfmpeg: Int = MAX_CONCURRENT_FFMPEG,
     /** The most ffmpeg processes the server runs at once for one stream token. */
-    private val maxFfmpegPerToken: Int = MAX_FFMPEG_PER_TOKEN,
+    maxFfmpegPerToken: Int = MAX_FFMPEG_PER_TOKEN,
     /** How long a live pipe may wait on ffmpeg for bytes, after the first, before it is killed and the answer ends. */
-    private val pipeStallTimeoutMs: Long = STALL_TIMEOUT_MS,
+    pipeStallTimeoutMs: Long = STALL_TIMEOUT_MS,
     private val feedRefreshMarginMs: Long = FeedRelay.REFRESH_MARGIN_MS,
     private val feedCutMarginMs: Long = FeedRelay.CUT_MARGIN_MS,
 ) : MediaRegistrar {
