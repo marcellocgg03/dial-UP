@@ -145,16 +145,16 @@ class CachingResolver(
         } catch (e: ResolveException) {
             throw e
         } catch (e: Exception) {
-            throw ResolveException("yt-dlp failed for $id: ${Resolver.redactUrls(e.message ?: e.javaClass.simpleName).take(300)}")
+            throw ResolveException("yt-dlp failed for $id: ${redactUrls(e.message ?: e.javaClass.simpleName).take(300)}")
         }
-        if (result.exitCode != 0) throw ResolveException("yt-dlp failed for $id: ${Resolver.errorTail(result.stderrTail)}")
+        if (result.exitCode != 0) throw ResolveException("yt-dlp failed for $id: ${errorTail(result.stderrTail)}")
         val parsed = try {
             parseInfo(result.stdout, id)
         } catch (e: Exception) {
             // a JSON parse message can quote the input, which holds signed URLs: reduce them to scheme and host
-            throw ResolveException(Resolver.redactUrls(e.message ?: e.javaClass.simpleName).take(300))
+            throw ResolveException(redactUrls(e.message ?: e.javaClass.simpleName).take(300))
         }
-        val info = parsed.copy(steps = Resolver.stepLines(result, id))
+        val info = parsed.copy(steps = stepLines(result, id))
         synchronized(lock) {
             // invalidated while this lookup ran: the URL may be the revoked one, so it is handed to its callers but not kept
             if ((invalidatedAt[id] ?: 0L) < startSeq) {

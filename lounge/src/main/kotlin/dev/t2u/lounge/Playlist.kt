@@ -51,7 +51,9 @@ data class PlaylistState(
  * videoAdded, videoRemoved, videoSelected, autoplayModeChange, ...) go to [events]; the Node
  * event emitter has no listener consumer in the Kotlin port, status is derived from state instead.
  *
- * The class is not thread-safe: callers must serialise access (YouTubeApp handles messages under its message lock).
+ * The class is not thread-safe, and no lock covers every caller: YouTubeApp takes its message lock for a message batch, but the
+ * renderer's re-fetch, Player.play and setAutoplayMode reach it without that lock. Code that runs after a suspension must
+ * check that the current video is still the one it started with (as refreshPreviousNext does).
  */
 class Playlist {
     var events: EventSink = NoEvents

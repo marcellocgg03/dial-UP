@@ -9,7 +9,9 @@ import dev.t2u.media.Resolver
 import dev.t2u.media.YtDlpCall
 import dev.t2u.media.YtDlpGateway
 import dev.t2u.media.downloadCall
+import dev.t2u.media.errorTail
 import dev.t2u.media.isValidVideoId
+import dev.t2u.media.redactUrls
 import dev.t2u.media.summarize
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -185,7 +187,7 @@ class ResolverFeature : SpikeFeature {
         val status = try {
             gw.update(channel)
         } catch (t: Throwable) {
-            "FAILED: " + Resolver.redactUrls((t.message ?: t.javaClass.name)).take(300)
+            "FAILED: " + redactUrls((t.message ?: t.javaClass.name)).take(300)
         }
         val ms = SystemClock.elapsedRealtime() - t0
         val after = runCatching { gw.version() }.getOrNull()
@@ -259,7 +261,7 @@ class ResolverFeature : SpikeFeature {
         jsRuntimeLine = verboseRecord.jsRuntimeLine
         val verboseText = cap.last?.stderrHead.orEmpty()
         // URLs in yt-dlp's debug output are cut to scheme and host before the file is written
-        writeEvidenceText("ytdlp-verbose$suffix.txt", Resolver.redactUrls(verboseText).take(VERBOSE_MAX_CHARS))
+        writeEvidenceText("ytdlp-verbose$suffix.txt", redactUrls(verboseText).take(VERBOSE_MAX_CHARS))
         h.evidence.event("resolve", verboseRecord.toEvent() + mapOf("jsRuntimeLine" to jsRuntimeLine))
         if (verboseInfo != null && !lastResolveWritten) {
             writeLastResolve(h, firstId, verboseInfo)
@@ -355,7 +357,7 @@ class ResolverFeature : SpikeFeature {
         }
             ?.maxByOrNull { it.lastModified() }
         if (result.exitCode != 0 || produced == null) {
-            val why = if (result.exitCode != 0) Resolver.errorTail(result.stderrTail) else "no output file"
+            val why = if (result.exitCode != 0) errorTail(result.stderrTail) else "no output file"
             h.evidence.event("download", mapOf("id" to id, "ok" to false, "wallMs" to result.wallMs, "error" to why))
             writeEvidenceFile(
                 "download-$id.json",

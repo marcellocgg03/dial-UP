@@ -142,7 +142,7 @@ class YtDlpUpdater(
             throw e
         } catch (t: Throwable) {
             val ms = (System.nanoTime() - t0) / 1_000_000
-            val text = (t::class.java.simpleName.ifEmpty { "Throwable" }) + ": " + Resolver.redactUrls(t.message.orEmpty())
+            val text = (t::class.java.simpleName.ifEmpty { "Throwable" }) + ": " + redactUrls(t.message.orEmpty())
             YtDlpUpdateOutcome(false, trigger, chosen, before, before, "FAILED", ms, text.take(ERROR_LIMIT))
         }
         deliver(outcome.toEvent())

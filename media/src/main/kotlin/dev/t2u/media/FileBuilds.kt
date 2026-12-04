@@ -203,7 +203,7 @@ class FileBuilder(
             if (code != 0 || part.length() == 0L) {
                 val tail = withContext(Dispatchers.IO) { launcher.stderrTail(p) }
                 throw FileBuildException(
-                    Resolver.redactUrls("ffmpeg $format build exited $code: $tail".trim()).take(MAX_MESSAGE),
+                    redactUrls("ffmpeg $format build exited $code: $tail".trim()).take(MAX_MESSAGE),
                 )
             }
             cache.discardWhenUnused(src)
@@ -300,7 +300,7 @@ class FileBuilder(
             } catch (e: Exception) {
                 runCatching { resolver.invalidate(videoId) }
                 withContext(Dispatchers.IO) { part.delete() }
-                val text = Resolver.redactUrls(e.message ?: e.javaClass.simpleName).take(MAX_MESSAGE)
+                val text = redactUrls(e.message ?: e.javaClass.simpleName).take(MAX_MESSAGE)
                 if (attempt >= retryDelaysMs.size) throw FileBuildException("download failed for $videoId: $text", e)
                 emit("download-retry", videoId, "source", attempt + 1, text)
                 delay(retryDelaysMs[attempt])

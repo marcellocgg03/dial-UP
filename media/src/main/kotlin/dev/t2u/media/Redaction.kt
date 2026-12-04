@@ -6,11 +6,11 @@ private const val MAX_STEPS = 25
 private const val MAX_STEP_CHARS = 160
 
 /** The last 3 non-blank stderr lines joined by " | ", as resolver.js builds its error text. */
-internal fun errorTail(stderr: String): String =
+fun errorTail(stderr: String): String =
     redactUrls(stderr.trim().lines().filter { it.isNotBlank() }.takeLast(3).joinToString(" | ")).take(600)
 
 /** Keeps the host of any URL in yt-dlp's error text, drops path and signed query. */
-internal fun redactUrls(text: String): String = URL_WITH_PATH.replace(text, "$1/...")
+fun redactUrls(text: String): String = URL_WITH_PATH.replace(text, "$1/...")
 
 /**
  * The lines of a verbose lookup that say what yt-dlp did: the `[youtube]` steps and the JS runtime/challenge

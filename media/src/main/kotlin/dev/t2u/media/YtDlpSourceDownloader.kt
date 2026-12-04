@@ -56,7 +56,7 @@ class YtDlpSourceDownloader(
             if (result.exitCode != 0) {
                 val tail = lastLines(result.stderrTail)
                 throw DownloadException(
-                    Resolver.redactUrls("yt-dlp download failed for $videoId: $tail").take(MAX_MESSAGE),
+                    redactUrls("yt-dlp download failed for $videoId: $tail").take(MAX_MESSAGE),
                     forbidden = tail.contains("HTTP Error 403"),
                 )
             }

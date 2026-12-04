@@ -93,8 +93,9 @@ internal class FeedRelay(
             }
             var retried = false
             while (true) {
+                val headers = upstreamHeaders(info, range)
                 val fetchStart = System.nanoTime()
-                val fetched = upstream.fetch(UpstreamRequest(info.url, if (head) "HEAD" else "GET", upstreamHeaders(info, range)))
+                val fetched = upstream.fetch(UpstreamRequest(info.url, if (head) "HEAD" else "GET", headers))
                 val first = UpstreamTiming(if (retried) "feed retry" else "feed", fetched.status, elapsedMs(fetchStart))
                 out.upstream.add(first)
                 if ((fetched.status == 403 || fetched.status == 410) && !retried) {

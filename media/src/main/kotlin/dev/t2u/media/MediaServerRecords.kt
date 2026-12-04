@@ -1,6 +1,8 @@
 package dev.t2u.media
 
+import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
+import io.ktor.server.response.respond
 import java.util.concurrent.CopyOnWriteArrayList
 
 /** What one request did, filled in as the response is produced and reported in `finally`. */
@@ -75,6 +77,29 @@ internal fun isUpstreamRefusal(line: String): Boolean = UPSTREAM_REFUSAL.contain
 
 /** An attempt's failure as one line for [MediaRequest.note]; URLs are cut to their host. */
 internal fun failureLine(name: String, detail: String, prefixed: Boolean): String {
-    val text = Resolver.redactUrls(detail).take(MAX_NOTE)
+    val text = redactUrls(detail).take(MAX_NOTE)
     return if (prefixed) "$name: $text" else text
+}
+
+/**
+ * Tells the renderer that the wait for the first byte is the server's work (a recovering ladder, or a buffered run),
+ * not a speaker that cannot play. Only changes are reported; the caller ends with false.
+ */
+internal fun recoveringSignal(onRecovering: ((Boolean) -> Unit)?): (Boolean) -> Unit {
+    var recovering = false
+    return { on ->
+        if (recovering != on) {
+            recovering = on
+            runCatching { onRecovering?.invoke(on) }
+        }
+    }
+}
+
+/** Every attempt of a ladder failed: 502 with each failure, and whether YouTube refused all of them. */
+internal suspend fun respondLadderFailed(call: ApplicationCall, out: Outcome, failures: List<String>) {
+    out.status = 502
+    out.note = failures.joinToString(" | ").ifEmpty { "ffmpeg produced no output" }
+    // Every way of reading the stream was refused by YouTube: another output format would read the same refused source.
+    out.upstreamRefused = failures.isNotEmpty() && failures.all(::isUpstreamRefusal)
+    call.respond(HttpStatusCode.BadGateway)
 }

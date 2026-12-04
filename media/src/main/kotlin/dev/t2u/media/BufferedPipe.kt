@@ -14,10 +14,10 @@ import java.util.concurrent.TimeUnit
 
 /** The HTTP/1.0 pipe path: ffmpeg runs to completion into a temp file, which is then served like a file entry. */
 internal class BufferedPipe(
-    private val serveFile: suspend (ApplicationCall, StreamEntry, File, Boolean, Outcome, String) -> Unit,
+    private val serveFileFn: suspend (ApplicationCall, StreamEntry, File, Boolean, Outcome, String) -> Unit,
 ) {
     private suspend fun serveFile(call: ApplicationCall, entry: StreamEntry, file: File, head: Boolean, out: Outcome, pipeMode: String) =
-        serveFile.invoke(call, entry, file, head, out, pipeMode)
+        serveFileFn(call, entry, file, head, out, pipeMode)
 
     /** HTTP/1.0 path: run ffmpeg to completion into a temp file, serve it like a file entry, delete it. */
     internal suspend fun serveBuffered(
