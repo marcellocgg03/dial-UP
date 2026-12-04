@@ -301,7 +301,9 @@ class G4SonosMimicTest {
         assertEquals(1, mimic.playingReports, "the speaker reported PLAYING for the first fetch only")
 
         // ... and the renderer ends in the logged failure.
-        awaitCondition("the renderer to report the failed start", 15_000) { renderer.lastError != null }
+        awaitCondition("the renderer to report the failed start and stop", 15_000) {
+            renderer.lastError != null && renderer.status == PlayerStatus.STOPPED
+        }
         assertTrue(renderer.lastError!!.contains("never started playing"), renderer.lastError)
         assertTrue(errorNotes().any { it.contains("never started playing") }, "${errorNotes()}")
         assertEquals(PlayerStatus.STOPPED, renderer.status)
