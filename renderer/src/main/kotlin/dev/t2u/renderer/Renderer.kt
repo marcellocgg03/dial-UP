@@ -327,6 +327,7 @@ class Renderer(
      */
     private fun watchIdle(paused: Boolean) = synchronized(idleLock) {
         if (!paused) {
+            if (idleWatch?.isActive == true) note("info", "the idle watch is cancelled: status $status")
             idleWatch?.cancel()
             idleWatch = null
             return
@@ -339,9 +340,11 @@ class Renderer(
             0L
         }
         if (ms <= 0L) return
+        note("info", "the idle watch starts: ${ms / 60_000} min")
         idleWatch = scope.launch {
             deps.pause(ms)
             if (destroyed || status != PlayerStatus.PAUSED) return@launch
+            note("info", "the idle watch fired")
             // the reset below reports IDLE, which cancels the watch: let go of it first so it does not cancel this very run
             synchronized(idleLock) { idleWatch = null }
             endIdleCast(ms)
@@ -351,18 +354,29 @@ class Renderer(
     /** When the speaker was first read as not playing while a cast is held (epoch ms of [RendererDeps.clock]); null while it plays. */
     @Volatile private var notPlayingSince: Long? = null
 
+    /** The last state the speaker named in a poll, so [checkNotPlaying] logs only changes. */
+    @Volatile private var lastSpeakerState: String? = null
+
     /**
      * The idle rule that does not depend on seeing a pause: a held cast whose speaker has read as anything but PLAYING for the
      * whole idle time is ended, whatever state the speaker named. [watchIdle] starts on a paused status; this one runs from every
      * poll, so a pause the status never showed (the speaker named another state, or the watch was cancelled) is still ended.
      */
     private suspend fun checkNotPlaying(speakerState: String) {
+        if (speakerState != lastSpeakerState) {
+            note("info", "the speaker reads $speakerState (was ${lastSpeakerState ?: "unknown"}), status $status")
+            lastSpeakerState = speakerState
+        }
         if (speakerState == "PLAYING" || (status != PlayerStatus.PLAYING && status != PlayerStatus.PAUSED)) {
+            if (notPlayingSince != null) note("info", "the not-playing count is reset: speaker $speakerState, status $status")
             notPlayingSince = null
             return
         }
         val now = deps.clock()
-        val since = notPlayingSince ?: now.also { notPlayingSince = it }
+        val since = notPlayingSince ?: now.also {
+            notPlayingSince = it
+            note("info", "the not-playing count starts: speaker $speakerState, status $status")
+        }
         val ms = try {
             deps.idleDisconnectMs()
         } catch (e: Exception) {
@@ -2307,7 +2321,11 @@ class Renderer(
         val next = if (sameFormatAgain) c.format else if (refused) null else formats.nextAfter(c.format, c.sourceMime)
         if (!sameFormatAgain && !refused) formats.forgetUnproven(c)
         if (next != null) {
-            note("warn", if (sameFormatAgain) "Media server was busy for ${c.format} - trying it again" else "Renderer did not start ${c.format} - trying $next")
+            note(
+                "warn",
+                if (sameFormatAgain) "Media server was busy for ${c.format} - trying it again"
+                else "Renderer did not start ${c.format} - trying $next",
+            )
             pollLoop.stop()
             // Where the speaker was last polled playing, if that is newer than the last load or Seek and off the start;
             // otherwise where this stream was meant to play from (the load position or the last accepted Seek).
@@ -2332,7 +2350,8 @@ class Renderer(
         note(
             "error",
             if (refused) "YouTube refused the stream (every attempt got a 403) - ending the cast, no other format can read it."
-            else lastError + if (c.fetched) "." else ". Check that it can reach http://$ip:${config.mediaPort} (firewall, advertise address).",
+            else lastError + if (c.fetched) "." else ". Check that it can reach http://$ip:${config.mediaPort} " +
+                "(firewall, advertise address).",
         )
         pollLoop.stop()
         // Nothing is left to try: the cast ends visibly. A Stop, a newer play or removal in between wins.
@@ -2351,7 +2370,11 @@ class Renderer(
         // an event sink must not break playback
         deps.events.safeEvent(
             "renderer",
-            mapOf<String, Any?>("level" to level, "speaker" to cleanSpeakerText(description?.friendlyName ?: address), "message" to message) + fields,
+            mapOf<String, Any?>(
+                "level" to level,
+                "speaker" to cleanSpeakerText(description?.friendlyName ?: address),
+                "message" to message,
+            ) + fields,
         )
     }
 }
