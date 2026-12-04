@@ -1576,4 +1576,39 @@ class YouTubeAppTest {
             assertTrue(a.connectedSenders.isEmpty())
         }
     }
+
+    // ---- a slow load must not hold the commands that follow (lounge WR-01)
+
+    @Test
+    fun aStopWhileASlowLoadRunsIsAppliedAtOnce() = run<Unit> {
+        val gate = CompletableDeferred<Unit>()
+        player.beforePlay = { gate.await() }
+        startedApp()
+        connect()
+        rpc("cl", "setPlaylist", playlist("VID00000001"))
+        awaitUntil(what = "the load started") { "play:VID00000001" in player.calls }
+
+        rpc("cl", "stopVideo")
+        try {
+            awaitUntil(1500, "the stop reaching the player while the load is still open") { "stop" in player.calls }
+        } finally {
+            gate.complete(Unit)
+        }
+    }
+
+    @Test
+    fun aLoadThatWaitsBehindASlowLoadNeverStartsAfterAStop() = run<Unit> {
+        val gate = CompletableDeferred<Unit>()
+        player.beforePlay = { gate.await() }
+        startedApp()
+        connect()
+        rpc("cl", "setPlaylist", playlist("VID00000001", "LIST1"))
+        awaitUntil(what = "the load started") { "play:VID00000001" in player.calls }
+        rpc("cl", "next")
+        rpc("cl", "stopVideo")
+        awaitUntil(what = "the stop") { "stop" in player.calls }
+        gate.complete(Unit)
+        delay(500)
+        assertEquals(listOf("play:VID00000001"), player.calls.filter { it.startsWith("play:") })
+    }
 }

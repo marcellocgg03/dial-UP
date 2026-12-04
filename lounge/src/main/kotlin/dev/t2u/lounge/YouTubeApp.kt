@@ -125,6 +125,9 @@ class YouTubeApp(
     /** One message batch at a time, whichever session it came from. */
     private val messageLock = Mutex()
 
+    /** Loads of a track run here, beside the message handling (see [LoadQueue]). */
+    private val loads = LoadQueue(scope) { problem("load", it) }
+
     /** Guards the choice of the active session; a DIAL launch takes only this one. */
     private val switchLock = Mutex()
 
@@ -286,6 +289,7 @@ class YouTubeApp(
         player.removeFailureListener(failureListener)
         lastNav = null
         try {
+            loads.dropPending()
             player.reset()
         } catch (e: Exception) {
             e.rethrowIfCancellation()
@@ -356,6 +360,7 @@ class YouTubeApp(
                 // Only one client can be connected at a time: the senders of the old session are dropped.
                 note("switching", "from" to active.client.displayName, "to" to target.client.displayName)
                 // The new session starts playing at once, so the speaker is reset but not cleared.
+                loads.dropPending()
                 player.reset(clear = false)
                 lastNav = null
                 val dropped = connected.toList()
@@ -396,6 +401,7 @@ class YouTubeApp(
                     implicitlyDisconnected.clear()
                     lastNav = null
                     try {
+                        loads.dropPending()
                         player.reset()
                     } catch (e: Exception) {
                         e.rethrowIfCancellation()
@@ -412,6 +418,7 @@ class YouTubeApp(
             // Before the reset: the speaker clear can take its whole budget, the phone is told at once.
             post(session, listOf(OutgoingMessage.loungeScreenDisconnected()))
             try {
+                loads.dropPending()
                 player.reset()
             } catch (e: Exception) {
                 e.rethrowIfCancellation()
@@ -535,11 +542,14 @@ class YouTubeApp(
     private suspend fun handleTransportMessage(name: String, aid: Int, isActive: Boolean): List<OutgoingMessage> {
         if (!isActive) return emptyList()
         when (name) {
-            "next" -> player.next(aid)
-            "previous" -> player.previous(aid)
+            "next" -> loads.submit { player.next(aid) }
+            "previous" -> loads.submit { player.previous(aid) }
             "pause" -> player.pause(aid)
-            "stopVideo" -> player.stop(aid)
-            "play" -> player.resume(aid)
+            "stopVideo" -> {
+                loads.dropPending()
+                player.stop(aid)
+            }
+            "play" -> loads.submit { player.resume(aid) }
         }
         return emptyList()
     }
@@ -753,10 +763,15 @@ class YouTubeApp(
         if (name == "setPlaylist" &&
             (before.current?.id != after.current?.id || before.current?.context?.index != after.current?.context?.index)
         ) {
+            loads.dropPending()
             if (player.status != PlayerStatus.STOPPED) player.stop(aid)
             val video = after.current
-            if (video != null) player.play(video, (jsParseInt(payload.text("currentTime")) ?: 0).toDouble(), aid)
+            if (video != null) {
+                val position = (jsParseInt(payload.text("currentTime")) ?: 0).toDouble()
+                loads.replacePending { player.play(video, position, aid) }
+            }
         } else if (name == "updatePlaylist" && after.current == null) {
+            loads.dropPending()
             player.stop(aid)
         } else {
             out.add(OutgoingMessage.nowPlaying(aid, player.getState()))
@@ -808,6 +823,7 @@ class YouTubeApp(
             note("noSendersLeft", "policy" to resetPolicy.wire, "resetPlayer" to reset)
             if (reset) {
                 // reset() also clears the speaker (Player.doClear), even when playback had already stopped.
+                loads.dropPending()
                 player.reset()
             }
         } else if (player.autoplayMode == AutoplayMode.UNSUPPORTED) {
