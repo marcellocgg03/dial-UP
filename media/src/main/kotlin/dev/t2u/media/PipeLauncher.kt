@@ -156,6 +156,6 @@ internal suspend fun PipeLauncher.startOwned(args: List<String>): Process {
 /**
  * The failure detail of an attempt whose ffmpeg could not be started. Fixed text and the exception's class only: the
  * message of the IOException ProcessBuilder throws holds the binary's path, and the text must not
- * match [isUpstreamRefusal], so a launch failure never ends the cast as a refusal.
+ * match [isUpstreamRefusal], so a launch failure never ends the cast as a refusal. PARITY adaptation 105.
  */
 internal fun ffmpegStartFailure(e: IOException): String = "ffmpeg could not be started (${e.javaClass.simpleName})"
