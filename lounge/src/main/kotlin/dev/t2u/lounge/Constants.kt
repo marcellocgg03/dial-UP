@@ -37,7 +37,8 @@ object InnerTubeConstants {
     const val CLIENT_NAME_ID = "7"
     const val CLIENT_VERSION = "7.20230405.08.01"
     const val USER_AGENT =
-        "Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/75.0.3770.142 Safari/537.36; SMART-TV; Tizen 4.0,gzip(gfe)"
+        "Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/75.0.3770.142 Safari/537.36; " +
+            "SMART-TV; Tizen 4.0,gzip(gfe)"
     const val OS_NAME = "Windows"
     const val OS_VERSION = "10.0"
     const val PLATFORM = "DESKTOP"
