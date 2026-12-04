@@ -23,6 +23,8 @@ internal class PollLoop(
     private val alive: () -> Boolean,
     private val tick: suspend () -> Unit,
     private val onError: (Exception) -> Unit,
+    /** Called each time polling is (re)started: what the polls read before a stop says nothing about what they read after. */
+    private val onStart: () -> Unit = {},
 ) {
     private val pollLock = Any()
     private var pollJob: Job? = null
@@ -30,6 +32,7 @@ internal class PollLoop(
 
     fun start() {
         stop()
+        onStart()
         // no poll while the phone has no network: a stream broken by the move must not be mirrored to the phone
         if (!mayRun()) return
         synchronized(pollLock) {

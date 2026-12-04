@@ -342,27 +342,71 @@ class Renderer(
         idleWatch = scope.launch {
             deps.pause(ms)
             if (destroyed || status != PlayerStatus.PAUSED) return@launch
-            note("info", "paused for ${ms / 60_000} min: ending the cast")
             // the reset below reports IDLE, which cancels the watch: let go of it first so it does not cancel this very run
             synchronized(idleLock) { idleWatch = null }
-            val startedAt = deps.clock()
+            endIdleCast(ms)
+        }
+    }
+
+    /** When the speaker was first read as not playing while a cast is held (epoch ms of [RendererDeps.clock]); null while it plays. */
+    @Volatile private var notPlayingSince: Long? = null
+
+    /**
+     * The idle rule that does not depend on seeing a pause: a held cast whose speaker has read as anything but PLAYING for the
+     * whole idle time is ended, whatever state the speaker named. [watchIdle] starts on a paused status; this one runs from every
+     * poll, so a pause the status never showed (the speaker named another state, or the watch was cancelled) is still ended.
+     */
+    private suspend fun checkNotPlaying(speakerState: String) {
+        if (speakerState == "PLAYING" || (status != PlayerStatus.PLAYING && status != PlayerStatus.PAUSED)) {
+            notPlayingSince = null
+            return
+        }
+        val now = deps.clock()
+        val since = notPlayingSince ?: now.also { notPlayingSince = it }
+        val ms = try {
+            deps.idleDisconnectMs()
+        } catch (e: Exception) {
+            e.rethrowIfCancellation()
+            0L
+        }
+        if (ms <= 0L || now - since < ms) return
+        notPlayingSince = null
+        note("info", "the speaker has not played for ${ms / 60_000} min (it reads $speakerState): ending the cast")
+        synchronized(idleLock) { idleWatch?.cancel(); idleWatch = null }
+        endIdleCast(ms)
+    }
+
+    /** Set while an idle end runs, so the pause watch and [checkNotPlaying] firing together end the cast once. */
+    private val idleEnding = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    private suspend fun endIdleCast(ms: Long) {
+        if (!idleEnding.compareAndSet(false, true)) return
+        try {
+            endIdleCastOnce(ms)
+        } finally {
+            idleEnding.set(false)
+        }
+    }
+
+    private suspend fun endIdleCastOnce(ms: Long) {
+        note("info", "paused for ${ms / 60_000} min: ending the cast")
+        val startedAt = deps.clock()
+        try {
+            receiver?.endCast("paused for ${ms / 60_000} min")
+            note("info", "idle endCast returned after ${deps.clock() - startedAt} ms, status $status")
+        } catch (e: Exception) {
+            e.rethrowIfCancellation()
+            note("warn", "Ending an idle cast failed (${e.javaClass.simpleName})")
+        }
+        // endCast can return without ending anything (receiver not running, no session) and nothing re-arms this watch:
+        // a cast left paused would count as casting, and keep its notification, for good
+        if (!destroyed && (status == PlayerStatus.PAUSED || status == PlayerStatus.PLAYING)) {
+            note("warn", "the idle cast was still held after ending it: resetting the player")
             try {
-                receiver?.endCast("paused for ${ms / 60_000} min")
-                note("info", "idle endCast returned after ${deps.clock() - startedAt} ms, status $status")
+                reset()
             } catch (e: Exception) {
                 e.rethrowIfCancellation()
-                note("warn", "Ending an idle cast failed (${e.javaClass.simpleName})")
-            }
-            // endCast can return without ending anything (receiver not running, no session) and nothing re-arms this watch:
-            // a cast left paused would count as casting, and keep its notification, for good
-            if (!destroyed && status == PlayerStatus.PAUSED) {
-                note("warn", "the idle cast was still paused after ending it: resetting the player")
-                try {
-                    reset()
-                } catch (e: Exception) {
-                    e.rethrowIfCancellation()
-                    note("warn", "Resetting an idle cast failed (${e.javaClass.simpleName})")
-                }
+                note("warn", "Resetting an idle cast failed (${e.javaClass.simpleName})")
             }
         }
     }
@@ -1704,6 +1748,7 @@ class Renderer(
         alive = { !destroyed },
         tick = { poll() },
         onError = { e -> note("debug", "Poll failed: ${speakerFailureText(e)}") },
+        onStart = { notPlayingSince = null },
     )
 
     /** A lost connection pauses polling until the address is restored; playback state remains available for re-sync. */
@@ -1912,6 +1957,7 @@ class Renderer(
         if (destroyed) return
         // A Pause or Play of ours finished while this poll was reading: what it read is from before that command.
         if (epoch != commandEpoch.get()) return
+        checkNotPlaying(state)
 
         if (countForeignPoll(read.foreign) && current != null) {
             releaseTakenOverSpeaker(read.foreignUri)

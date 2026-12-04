@@ -35,8 +35,12 @@ internal class HarnessReceiver : CastReceiver {
     /** The reasons the renderer ended the cast with, in order. */
     val endedCasts = CopyOnWriteArrayList<String>()
 
+    /** When set, [endCast] records the call and then waits here, like a receiver that is slow to end the cast. */
+    @Volatile var endGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
     override suspend fun endCast(reason: String) {
         endedCasts.add(reason)
+        endGate?.await()
     }
 
     override suspend fun start() {
