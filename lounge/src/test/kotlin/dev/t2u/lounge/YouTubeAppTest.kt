@@ -1611,4 +1611,23 @@ class YouTubeAppTest {
         delay(500)
         assertEquals(listOf("play:VID00000001"), player.calls.filter { it.startsWith("play:") })
     }
+
+    @Test
+    fun aPauseAndASeekDuringASlowLoadApplyWhenTheLoadEnds() = run<Unit> {
+        val gate = CompletableDeferred<Unit>()
+        player.beforePlay = { gate.await() }
+        startedApp()
+        connect()
+        rpc("cl", "setPlaylist", playlist("VID00000001"))
+        awaitUntil(what = "the load started") { "play:VID00000001" in player.calls }
+
+        rpc("cl", "pause")
+        rpc("cl", "seekTo", buildJsonObject { put("newTime", "30") })
+        barrier("cl")
+        assertEquals(listOf("play:VID00000001"), player.calls.toList(), "nothing is applied before the load ends")
+
+        gate.complete(Unit)
+        awaitUntil(what = "the pause and the seek after the load") { "pause" in player.calls && "seek:30.0" in player.calls }
+        assertTrue(player.calls.indexOf("pause") > player.calls.indexOf("play:VID00000001"))
+    }
 }

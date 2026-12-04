@@ -544,7 +544,7 @@ class YouTubeApp(
         when (name) {
             "next" -> loads.submit { player.next(aid) }
             "previous" -> loads.submit { player.previous(aid) }
-            "pause" -> player.pause(aid)
+            "pause" -> if (!loads.afterLoads { player.pause(aid) }) player.pause(aid)
             "stopVideo" -> {
                 loads.dropPending()
                 player.stop(aid)
@@ -561,7 +561,7 @@ class YouTubeApp(
             note("malformed", "name" to name, "reason" to "newTime is not a number")
             return emptyList()
         }
-        player.seek(target.toDouble())
+        if (!loads.afterLoads { player.seek(target.toDouble()) }) player.seek(target.toDouble())
         return emptyList()
     }
 

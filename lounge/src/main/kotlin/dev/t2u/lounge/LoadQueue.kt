@@ -26,6 +26,19 @@ internal class LoadQueue(
     /** Like [submit], but the loads still waiting are dropped first. */
     fun replacePending(load: suspend () -> Unit) = enqueue(load, replace = true)
 
+    /** True while a load runs or waits. */
+    val busy: Boolean get() = synchronized(lock) { running || pending.isNotEmpty() }
+
+    /**
+     * Runs [command] now, or after the loads that run or wait when there are any: a pause or a seek needs the track the
+     * load is about to start, and it must follow a Next the sender pressed before it.
+     */
+    fun afterLoads(command: suspend () -> Unit): Boolean {
+        if (!busy) return false
+        submit(command)
+        return true
+    }
+
     /** Drops the loads that have not started; the one that runs is ended by the stop or the reset itself. */
     fun dropPending() = synchronized(lock) { pending.clear() }
 
