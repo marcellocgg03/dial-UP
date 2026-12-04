@@ -17,7 +17,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 /**
  * The pipe tokens of [MediaServer]: the ffmpeg command per format, the attempt ladder, the live answer, the ranged answer
  * from the cache and the busy answer. [ColdFill] and [BufferedPipe] are its two special paths. The server hands in its own
- * [feedUrl] and [serveFile], so the bound host and port and the file pin stay the server's.
+ * [feedUrl] and [serveFileFn], so the bound host and port and the file pin stay the server's.
  */
 internal class PipeStreamer(
     private val launcher: PipeLauncher?,
@@ -34,13 +34,13 @@ internal class PipeStreamer(
     private val pipeStallTimeoutMs: Long,
     private val ffmpegSlots: FfmpegSlots,
     private val feedUrl: (String) -> String,
-    private val serveFile: suspend (ApplicationCall, StreamEntry, File, Boolean, Outcome, String) -> Unit,
+    private val serveFileFn: suspend (ApplicationCall, StreamEntry, File, Boolean, Outcome, String) -> Unit,
 ) {
     private val coldFill = ColdFill(ffmpegSlots, pipeRanges)
-    private val buffered = BufferedPipe(serveFile)
+    private val buffered = BufferedPipe(serveFileFn)
 
     private suspend fun serveFile(call: ApplicationCall, entry: StreamEntry, file: File, head: Boolean, out: Outcome, pipeMode: String) =
-        serveFile.invoke(call, entry, file, head, out, pipeMode)
+        serveFileFn(call, entry, file, head, out, pipeMode)
 
     /** Output side of the ffmpeg command per format (mediaServer.js lines 123-124); null for non-pipe formats. */
     internal fun outputArgs(format: String): List<String>? = when (format) {
@@ -137,10 +137,7 @@ internal class PipeStreamer(
         if (call.request.httpVersion == "HTTP/1.0" && dir != null) {
             // The permit is for ffmpeg: serveBuffered hands it back as soon as the process is done, before the file is sent,
             // so a slow client reading the finished file does not hold one.
-            val permit = when (val taken = ffmpegSlots.take(token)) {
-                is FfmpegSlots.Take.Granted -> taken.permit
-                is FfmpegSlots.Take.Busy -> return respondBusy(call, out, taken.perToken)
-            }
+            val permit = takeOrBusy(call, out, token) ?: return
             try {
                 buffered.serveBuffered(req, dir, permit, onRecovering)
             } finally {
@@ -153,10 +150,7 @@ internal class PipeStreamer(
         try {
             val cache = if (src is StreamSource.VideoPipe) rangeCache else null
             if (cache != null && serveFromRangeCache(req, cache, setRecovering)) return
-            val permit = when (val taken = ffmpegSlots.take(token)) {
-                is FfmpegSlots.Take.Granted -> taken.permit
-                is FfmpegSlots.Take.Busy -> return respondBusy(call, out, taken.perToken)
-            }
+            val permit = takeOrBusy(call, out, token) ?: return
             try {
                 serveLive(req, cache, setRecovering)
             } finally {
@@ -166,6 +160,16 @@ internal class PipeStreamer(
             setRecovering(false)
         }
     }
+
+    /** A permit for one ffmpeg run, or null after answering 503 because a limit is reached. */
+    private suspend fun takeOrBusy(call: ApplicationCall, out: Outcome, token: String): FfmpegSlots.Permit? =
+        when (val taken = ffmpegSlots.take(token)) {
+            is FfmpegSlots.Take.Granted -> taken.permit
+            is FfmpegSlots.Take.Busy -> {
+                respondBusy(call, out, taken.perToken)
+                null
+            }
+        }
 
     /** A limit is reached (every permit, or the token's own): 503 with Retry-After, nothing started. */
     private suspend fun respondBusy(call: ApplicationCall, out: Outcome, perToken: Boolean) {
@@ -282,27 +286,4 @@ internal class PipeStreamer(
         /** Formats a cold token may be filled for: their file output equals their pipe output (see [ColdFill.coldFill]). mp3's does not. */
         private val COLD_FILL_FORMATS = setOf("adts")
     }
-}
-
-/**
- * Tells the renderer that the wait for the first byte is the server's work (a recovering ladder, or a buffered run),
- * not a speaker that cannot play. Only changes are reported; the caller ends with false.
- */
-internal fun recoveringSignal(onRecovering: ((Boolean) -> Unit)?): (Boolean) -> Unit {
-    var recovering = false
-    return { on ->
-        if (recovering != on) {
-            recovering = on
-            runCatching { onRecovering?.invoke(on) }
-        }
-    }
-}
-
-/** Every attempt of a ladder failed: 502 with each failure, and whether YouTube refused all of them. */
-internal suspend fun respondLadderFailed(call: ApplicationCall, out: Outcome, failures: List<String>) {
-    out.status = 502
-    out.note = failures.joinToString(" | ").ifEmpty { "ffmpeg produced no output" }
-    // Every way of reading the stream was refused by YouTube: another output format would read the same refused source.
-    out.upstreamRefused = failures.isNotEmpty() && failures.all(::isUpstreamRefusal)
-    call.respond(HttpStatusCode.BadGateway)
 }

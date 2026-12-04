@@ -132,7 +132,7 @@ class MediaServer(
         launcher, bufferDir, resolver, files, pipeRanges, rangeCache, feedRelay, feedTokens, ffmpegLogLevel, ffmpegUrlPolicy,
         mp3Bitrate, pipeStallTimeoutMs, ffmpegSlots,
         feedUrl = ::feedUrl,
-        serveFile = { call, entry, file, head, out, pipeMode -> serveFile(call, entry, file, head, out, pipeMode) },
+        serveFileFn = { call, entry, file, head, out, pipeMode -> serveFile(call, entry, file, head, out, pipeMode) },
     )
 
     /** Test seam: runs in [startEngine] after the new engine is bound and before it is published, where a [stop] can race. */
