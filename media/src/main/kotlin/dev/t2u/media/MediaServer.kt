@@ -130,7 +130,7 @@ class MediaServer(
 
     private val pipes = PipeStreamer(
         launcher, bufferDir, resolver, files, pipeRanges, rangeCache, feedRelay, feedTokens, ffmpegLogLevel, ffmpegUrlPolicy,
-        mp3Bitrate, pipeStallTimeoutMs, maxConcurrentFfmpeg, maxFfmpegPerToken, ffmpegSlots,
+        mp3Bitrate, pipeStallTimeoutMs, ffmpegSlots,
         feedUrl = ::feedUrl,
         serveFile = { call, entry, file, head, out, pipeMode -> serveFile(call, entry, file, head, out, pipeMode) },
     )

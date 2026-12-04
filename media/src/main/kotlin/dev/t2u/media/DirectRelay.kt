@@ -117,8 +117,9 @@ internal class DirectRelay(
             var retried = false
             while (true) {
                 val info = ready.resolver.resolve(id)
+                val headers = upstreamHeaders(info, range)
                 val t0 = System.nanoTime()
-                val fetched = ready.upstream.fetch(UpstreamRequest(info.url, if (head) "HEAD" else "GET", upstreamHeaders(info, range)))
+                val fetched = ready.upstream.fetch(UpstreamRequest(info.url, if (head) "HEAD" else "GET", headers))
                 val first = UpstreamTiming("proxy", fetched.status, elapsedMs(t0))
                 out.upstream.add(first)
                 // Signed googlevideo URLs expire or get revoked: drop the cached resolve, resolve again, fetch once more.

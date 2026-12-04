@@ -32,8 +32,6 @@ internal class PipeStreamer(
     private val ffmpegUrlPolicy: FfmpegUrlPolicy,
     private val mp3Bitrate: String,
     private val pipeStallTimeoutMs: Long,
-    private val maxConcurrentFfmpeg: Int,
-    private val maxFfmpegPerToken: Int,
     private val ffmpegSlots: FfmpegSlots,
     private val feedUrl: (String) -> String,
     private val serveFile: suspend (ApplicationCall, StreamEntry, File, Boolean, Outcome, String) -> Unit,
@@ -175,9 +173,9 @@ internal class PipeStreamer(
         out.status = 503
         out.busy = true
         out.note = if (perToken) {
-            "too many ffmpeg processes for this stream ($maxFfmpegPerToken)"
+            "too many ffmpeg processes for this stream (${ffmpegSlots.maxPerToken})"
         } else {
-            "too many ffmpeg processes ($maxConcurrentFfmpeg)"
+            "too many ffmpeg processes (${ffmpegSlots.maxConcurrent})"
         }
         call.response.header(HttpHeaders.RetryAfter, RETRY_AFTER_SECONDS.toString())
         call.respond(HttpStatusCode.ServiceUnavailable)
