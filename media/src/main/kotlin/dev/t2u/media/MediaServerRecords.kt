@@ -75,6 +75,6 @@ internal fun isUpstreamRefusal(line: String): Boolean = UPSTREAM_REFUSAL.contain
 
 /** An attempt's failure as one line for [MediaRequest.note]; URLs are cut to their host. */
 internal fun failureLine(name: String, detail: String, prefixed: Boolean): String {
-    val text = Resolver.redactUrls(detail).take(MAX_NOTE)
+    val text = redactUrls(detail).take(MAX_NOTE)
     return if (prefixed) "$name: $text" else text
 }

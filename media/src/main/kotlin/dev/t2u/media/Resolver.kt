@@ -146,18 +146,4 @@ class Resolver(private val gateway: YtDlpGateway) {
         )
         return record to info
     }
-
-    companion object {
-        /** The last 3 non-blank stderr lines joined by " | ", as resolver.js builds its error text. */
-        fun errorTail(stderr: String): String = dev.t2u.media.errorTail(stderr)
-
-        /** Keeps the host of any URL in yt-dlp's error text, drops path and signed query. */
-        fun redactUrls(text: String): String = dev.t2u.media.redactUrls(text)
-
-        /** The lines of a verbose lookup that say what yt-dlp did (see the top-level stepLines). */
-        fun stepLines(result: GatewayResult, id: String): List<String> = dev.t2u.media.stepLines(result, id)
-
-        /** yt-dlp prints "[debug] JS runtimes: ..." under -v. */
-        fun jsRuntimeLine(result: GatewayResult): String? = dev.t2u.media.jsRuntimeLine(result)
-    }
 }

@@ -236,7 +236,7 @@ class ResolverTest {
             [youtube] $id: Downloading webpage
             [debug] [youtube] [jsc] Solving JS challenges using quickjs
         """.trimIndent()
-        val steps = Resolver.stepLines(GatewayResult(0, "", "", 1, stderrHead = stderr), id)
+        val steps = stepLines(GatewayResult(0, "", "", 1, stderrHead = stderr), id)
         assertEquals(
             listOf(
                 "[debug] JS runtimes: quickjs-ng 0.10.1",
