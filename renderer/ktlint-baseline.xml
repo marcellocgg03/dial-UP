@@ -18,9 +18,9 @@
     <file name="src/main/kotlin/dev/t2u/renderer/Renderer.kt">
         <error line="119" column="141" source="standard:max-line-length" />
         <error line="121" column="17" source="standard:backing-property-naming" />
-        <error line="2264" column="141" source="standard:max-line-length" />
-        <error line="2289" column="141" source="standard:max-line-length" />
-        <error line="2308" column="141" source="standard:max-line-length" />
+        <error line="2310" column="141" source="standard:max-line-length" />
+        <error line="2335" column="141" source="standard:max-line-length" />
+        <error line="2354" column="141" source="standard:max-line-length" />
     </file>
     <file name="src/main/kotlin/dev/t2u/renderer/RendererRegistry.kt">
         <error line="12" column="1" source="standard:import-ordering" />
