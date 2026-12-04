@@ -79,7 +79,9 @@ internal class PipeTee(
     ): String? {
         // The cache decides before the start whether it takes this run (enabled, token not too big, not cached yet, a free
         // part slot, a part file made). Only a run it took passes -xerror, so a run that broke off is never registered.
-        val holder = TeeHolder(cache?.openTee(token))
+        // The slot is held from here to the end of the run, through the first-byte wait. The open makes a file, so it runs
+        // on the IO dispatcher and not on the Ktor event loop.
+        val holder = TeeHolder(cache?.let { withContext(Dispatchers.IO) { it.openTee(token) } })
         try {
             val proc = try {
                 launcher.startOwned(if (holder.tee != null) stopOnError(args) else args)
@@ -115,7 +117,8 @@ internal class PipeTee(
         runCatching { onFirstByte() }
         val first = buf.copyOf(firstLen)
         // The tee copies exactly what the client is sent, so a complete run is the byte total a later Range can use.
-        if (holder.tee?.write(first, 0, first.size) == false) holder.tee = null
+        val firstTee = holder.tee
+        if (firstTee != null && !withContext(Dispatchers.IO) { firstTee.write(first, 0, first.size) }) holder.tee = null
         dlnaHeaders(call, entry)
         out.status = 200
         try {

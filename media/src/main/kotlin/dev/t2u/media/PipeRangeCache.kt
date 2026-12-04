@@ -26,7 +26,8 @@ const val PIPE_RANGE_ANSWERING_DEFAULT = true
 
 /**
  * Limits of the range cache. [enabled] false means no tee, no cached answer, no cold fill. [coldFillTimeoutMs] is
- * the time budget of one cold fill, [maxConcurrentParts] the number of part files written at the same time.
+ * the time budget of one cold fill, [maxConcurrentParts] the number of part files written at the same time (a live run
+ * holds its slot from before ffmpeg starts until the run ends, so runs still waiting for a first byte count).
  */
 data class PipeRangeConfig(
     val enabled: Boolean = PIPE_RANGE_ANSWERING_DEFAULT,
