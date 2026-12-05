@@ -670,6 +670,8 @@ class Renderer(
             return true
         }
         releaseStream(adv?.item?.current)
+        // The card of a stopped track must not stand in for the one being loaded now.
+        if (nowPlaying?.videoId != video.id) nowPlaying = null
         return playWithRetries(video, position)
     }
 
@@ -1263,9 +1265,8 @@ class Renderer(
     }
 
     /**
-     * Stops the speaker and forgets the track. A plain Stop deliberately leaves the track loaded on the
-     * speaker, as after any stop; emptying it is [doClear], which only a disconnect, a reset and the
-     * service Stop reach.
+     * Stops the speaker and releases the track. A plain Stop deliberately leaves the track loaded on the
+     * speaker and shown on the card, as after any stop; emptying both is a clear, see [end].
      */
     override suspend fun doStop(): Boolean {
         // yt-cast-receiver's play() stops a PLAYING player first. When the speaker already moved on to the queued track by itself,
@@ -1284,7 +1285,7 @@ class Renderer(
         // The track and the polling are forgotten either way, but a speaker that plays another source gets no Stop.
         // A speaker that holds nothing still gets it (harmless, as before). The switch shortcut comes before any speaker read.
         val stopped = if (destroyed) {
-            // The registry's stopOne/clearOne already sent the Stop before the removal; the lounge shutdown that follows
+            // The registry already ended the cast ([end]) before the removal; the lounge shutdown that follows
             // must not wait on a speaker that may never answer.
             true
         } else if (switching != null) {
@@ -1292,26 +1293,48 @@ class Renderer(
             true
         } else if (onAnotherSource(emptyCounts = false)) {
             note("info", "stop skipped: the speaker is on another source")
+            nowPlaying = null // the card must not show a track the speaker no longer holds
             true
         } else {
             soap.ok(AV_TRANSPORT, "Stop", "InstanceID" to 0)
         }
-        nowPlaying = null
         return stopped
     }
 
+    /** The last sender is gone ([Player.reset] has already stopped): see [end]. */
+    override suspend fun doClear() = end(EndReason.CAST_ENDED)
+
     /**
-     * the last sender is gone. With the "clear the speaker when a cast ends" setting on, leave the speaker
-     * with nothing loaded (see [clearSpeaker]); with it off (the default) the player has already stopped and stopped polling,
-     * and the speaker keeps the track. Standard cast end only: a card's Clear button calls [clearSpeaker] directly and is not
-     * gated by the setting.
+     * The one way a cast on this speaker is stopped or ended; [EndReason] holds the rule for each trigger. When the reason
+     * does not clear, the speaker keeps its track and the card keeps showing it. A plain Stop from the sender is not an end
+     * and does not come here.
      */
-    override suspend fun doClear() {
-        if (!deps.clearOnCastEnd()) {
-            note("info", "cast ended: the speaker keeps its track, clear-when-cast-ends is off")
-            return
+    override suspend fun end(reason: EndReason) {
+        if (destroyed) return
+        val clear = reason.alwaysClears || clearOnCastEndNow()
+        note("info", "end: ${reason.name.lowercase()}, ${if (clear) "clear the speaker" else "the speaker keeps its track"}")
+        when (reason) {
+            EndReason.CAST_ENDED -> Unit
+            EndReason.CARD_STOP -> stop()
+            EndReason.GROUP_BROKE -> {
+                if (!casting) return
+                endForSender()
+            }
+            EndReason.LEFT_GROUP -> {
+                // This renderer never loaded what the speaker holds, and a cast started on it since is left alone.
+                if (!casting) stopAndEmpty(overtaken = { casting })
+                return
+            }
+            EndReason.BRIDGE_OFF, EndReason.HIDDEN -> if (!clear) stop()
         }
-        clearSpeaker()
+        if (clear) clearSpeaker()
+    }
+
+    private fun clearOnCastEndNow(): Boolean = try {
+        deps.clearOnCastEnd()
+    } catch (e: Exception) {
+        e.rethrowIfCancellation()
+        config.clearOnCastEnd
     }
 
     /**
@@ -1321,9 +1344,9 @@ class Renderer(
      * that rewrites it still matches. Bounded by [CLEAR_BUDGET_MS], never throws, does nothing once
      * destroyed. The outcome is written to the evidence log: an empty URI the speaker refuses is the
      * evidence for choosing a Sonos-specific alternative. Only Stop and SetAVTransportURI are
-     * sent, never a volume command.
+     * sent, never a volume command. The card is emptied too, unless a new cast has loaded a track meanwhile.
      */
-    override suspend fun clearSpeaker() {
+    internal suspend fun clearSpeaker() {
         if (destroyed) return
         // A load still resolving or preparing is cancelled first, whatever the speaker holds: it must never reach the speaker
         // after the sender is gone. The clear does not wait for the resolver.
@@ -1331,20 +1354,15 @@ class Renderer(
             loadSeq.incrementAndGet()
             pending = null
         }
-        if (!loadedThisSession) return
-        stopAndEmpty()
+        if (loadedThisSession) stopAndEmpty()
+        if (current == null) nowPlaying = null
     }
 
     /** True while a cast is on this speaker: playing, paused, loading or stopped with its queue. */
     val casting: Boolean get() = status != PlayerStatus.IDLE
 
-    /**
-     * The Sonos group this speaker coordinated broke up: a cast on it is ended for the phone, and the speaker is stopped and
-     * emptied whatever the clear-when-cast-ends setting says.
-     */
-    suspend fun endGroupCast() {
-        if (destroyed || !casting) return
-        note("info", "the Sonos group broke up: ending the cast")
+    /** Ends the cast for the sender of a group that broke up; the speaker is cleared by [end] afterwards. */
+    private suspend fun endForSender() {
         try {
             receiver?.endCast("the Sonos group broke up")
             // endCast does nothing when no sender is connected
@@ -1353,16 +1371,6 @@ class Renderer(
             e.rethrowIfCancellation()
             note("warn", "Ending the group's cast failed (${e.javaClass.simpleName})")
         }
-        clearSpeaker()
-    }
-
-    /**
-     * This speaker left a group that was being cast to: a stream of this app that it still holds is stopped and emptied,
-     * although this renderer never loaded it. Another source is left alone, and so is a speaker a new cast has started on.
-     */
-    suspend fun clearAfterGroupCast() {
-        if (destroyed || casting) return
-        stopAndEmpty(overtaken = { casting })
     }
 
     /**
@@ -1740,7 +1748,8 @@ class Renderer(
     override suspend fun doGetDuration(): Double {
         // yt-dlp's duration is the video's real length. The speaker's TrackDuration can be the previous
         // track's, the remaining part of an offset stream, or missing, so it is only a fallback.
-        nowPlaying?.duration?.takeIf { it != 0.0 }?.let { return it }
+        // a stopped track stays on the card, but its length is no answer once nothing is loaded
+        if (current != null) nowPlaying?.duration?.takeIf { it != 0.0 }?.let { return it }
         val r = soap.safeCall(AV_TRANSPORT, "GetPositionInfo", "InstanceID" to 0)
         return if (r != null && !isOnOtherStream(r["TrackURI"])) parseHms(r["TrackDuration"]) else 0.0
     }
@@ -2111,7 +2120,7 @@ class Renderer(
             resetJob = scope.launch { resetLoaded(c, at, "stopped-after-keep") }
         } else {
             // Stop pressed on the speaker, or a stream that died early: mirror it, do not skip the song.
-            // The track stays loaded (clearing is only for a disconnect and the service Stop).
+            // The track stays loaded and on the card (only [end] clears).
             note(
                 "info",
                 "Track stopped on the speaker at ${p?.rel?.toInt()} of ${p?.dur?.toInt()} s - mirroring the stop, not advancing",

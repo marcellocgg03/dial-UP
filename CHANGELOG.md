@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **A speaker card keeps its track after a disconnect.** The card went blank on every stop, also with *Clear the renderer when a cast ends* off, although the speaker kept the track. The card is now emptied only when the speaker is cleared, or when it plays another source. Tested with JVM tests, and on a phone: with one speaker, a disconnect with the setting off and on, and the card stop button; with two grouped speakers, removing one during a cast.
+
+### Changed
+
+- **Every way of ending a cast goes through one place** (disconnect, idle limit, card stop button, notification Stop, hiding a speaker, Sonos group changes). What each does to the speaker is unchanged.
+
 ## 1.3.2
 
 ### Fixed

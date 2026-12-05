@@ -551,14 +551,13 @@ class RendererRegistry(
 
     /**
      * Takes the running speaker [udn] out of the cast menus. The caller has already put it in the hidden set, so
-     * every guard refuses it from now on. With [clear] the speaker is first emptied (bounded by `clearBudgetMs`), else with
-     * [stop] a playing speaker is told to Stop (bounded the same way); then the renderer is destroyed (ssdp:byebye, DIAL
-     * server closed, the lounge session ended) and its port freed. Nothing else is touched: the other speakers keep playing.
-     * False when no such speaker is running.
+     * every guard refuses it from now on. The speaker is first told [EndReason.HIDDEN] (bounded by `clearBudgetMs`), then
+     * the renderer is destroyed (ssdp:byebye, DIAL server closed, the lounge session ended) and its port freed. Nothing else
+     * is touched: the other speakers keep playing. False when no such speaker is running.
      */
-    suspend fun hide(udn: String, stop: Boolean, clear: Boolean): Boolean {
+    suspend fun hide(udn: String): Boolean {
         lock.withLock { running[udn] } ?: return false
-        if (clear) clearOne(udn) else if (stop) stopOne(udn)
+        endOne(udn, EndReason.HIDDEN)
         removeRenderer(udn, "hidden")
         return true
     }
@@ -599,51 +598,33 @@ class RendererRegistry(
     }
 
     /**
-     * Shutdown (index.js shutdown): stop every receiver so they leave the cast menu. With [clearSpeakers] each
-     * speaker is first emptied through [ManagedRenderer.clearSpeaker], bounded by `clearBudgetMs`, in
-     * parallel with the others, and before its own destroy (a destroyed renderer no longer clears). A clear that
-     * hangs or throws never keeps a speaker from being destroyed. Clear only on an explicit service Stop: a
-     * rebind, a goodbye and a stale speaker leave the speaker alone ([onByebye] and [prune] never clear).
-     *
-     * With [stopSpeakers] and no [clearSpeakers], each speaker that is playing is told to Stop (switching the bridge
-     * off ends playback) and keeps its track loaded; [stopOne] is bounded the same way. A speaker on another source gets no
-     * Stop ([Player.stop] reaches doStop's another-source check).
+     * Shutdown (index.js shutdown): stop every receiver so they leave the cast menu. With [end] each speaker is first told
+     * why through [ManagedRenderer.end], bounded by `clearBudgetMs`, in parallel with the others, and before its own destroy
+     * (a destroyed renderer does nothing). One that hangs or throws never keeps a speaker from being destroyed. Without
+     * [end] the speakers are left alone, as for a rebind; [onByebye] and [prune] never end a cast on the speaker.
      */
-    suspend fun removeAll(clearSpeakers: Boolean = false, stopSpeakers: Boolean = false) {
+    suspend fun removeAll(end: EndReason? = null) {
         val udns = lock.withLock { running.keys.toList() }
         coroutineScope {
             udns.map { udn ->
                 async {
-                    if (clearSpeakers) clearOne(udn) else if (stopSpeakers) stopOne(udn)
+                    if (end != null) endOne(udn, end)
                     runCatching { removeRenderer(udn) }
                 }
             }.awaitAll()
         }
     }
 
-    private suspend fun stopOne(udn: String) {
+    private suspend fun endOne(udn: String, reason: EndReason) {
         val r = lock.withLock { running[udn] } ?: return
-        val player = r as? Player ?: return
         try {
-            if (withTimeoutOrNull(clearBudgetMs) { player.stop() } == null) {
-                log("stop-timeout", udn, r.name, r.location, r.port, "the speaker did not finish stopping in $clearBudgetMs ms")
+            if (withTimeoutOrNull(clearBudgetMs) { r.end(reason) } == null) {
+                // end returns Unit, so null means the budget ran out
+                log("end-timeout", udn, r.name, r.location, r.port, "the speaker did not finish in $clearBudgetMs ms")
             }
         } catch (e: Exception) {
             e.rethrowIfCancellation()
-            log("stop-failed", udn, r.name, r.location, r.port, speakerFailureText(e))
-        }
-    }
-
-    private suspend fun clearOne(udn: String) {
-        val r = lock.withLock { running[udn] } ?: return
-        try {
-            if (withTimeoutOrNull(clearBudgetMs) { r.clearSpeaker() } == null) {
-                // clearSpeaker returns Unit, so null means the budget ran out
-                log("clear-timeout", udn, r.name, r.location, r.port, "the speaker did not finish clearing in $clearBudgetMs ms")
-            }
-        } catch (e: Exception) {
-            e.rethrowIfCancellation()
-            log("clear-failed", udn, r.name, r.location, r.port, speakerFailureText(e))
+            log("end-failed", udn, r.name, r.location, r.port, speakerFailureText(e))
         }
     }
 

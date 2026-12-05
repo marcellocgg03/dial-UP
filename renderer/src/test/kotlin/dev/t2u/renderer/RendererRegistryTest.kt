@@ -1187,7 +1187,7 @@ class RendererRegistryTest {
         h.alive()
         assertEquals(1, h.registry.count.value)
         hiddenSet.add("kitchen")
-        assertTrue(h.registry.hide("kitchen", stop = true, clear = false))
+        assertTrue(h.registry.hide("kitchen"))
         assertEquals(0, h.registry.count.value)
         val created = h.created.size
 
@@ -1214,12 +1214,12 @@ class RendererRegistryTest {
         h.alive()
         assertEquals(1, h.registry.count.value)
 
-        assertTrue(h.registry.hide("kitchen", stop = true, clear = false))
+        assertTrue(h.registry.hide("kitchen"))
 
         assertEquals(0, h.registry.count.value)
         assertEquals(1, h.created.single().destroyCalls.get())
         assertEquals(1, h.events.named("hidden").size)
-        assertFalse(h.registry.hide("kitchen", stop = true, clear = false))
-        assertFalse(h.registry.hide("Nobody", stop = true, clear = false))
+        assertFalse(h.registry.hide("kitchen"))
+        assertFalse(h.registry.hide("Nobody"))
     }
 }
