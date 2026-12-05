@@ -4,6 +4,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -91,7 +92,7 @@ class LoadQueueTest {
     @Test
     fun cancellingTheScopeClearsTheQueue() = runTest {
         val job = Job()
-        val q = queue(CoroutineScope(job))
+        val q = queue(CoroutineScope(job + StandardTestDispatcher(testScheduler)))
         val gate = CompletableDeferred<Unit>()
         q.submit { gate.await() }
         q.submit { ran += "b" }
