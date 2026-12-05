@@ -68,4 +68,14 @@ class EndReasonTest {
         assertNull(h.renderer.nowPlaying)
         assertEquals(OTHER_SOURCE, fake.state.currentUri)
     }
+
+    @Test
+    @DisplayName("closing the player empties the card and leaves the speaker's track, even with the setting on")
+    fun playerClosedEmptiesTheCardOnly() = cast(clearSetting = true) { fake, h ->
+        h.renderer.stopVideo()
+
+        assertNull(h.renderer.nowPlaying)
+        assertTrue(fake.state.currentUri.contains("/stream/"), fake.state.currentUri)
+        assertEquals("STOPPED", fake.state.transport)
+    }
 }

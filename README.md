@@ -68,7 +68,7 @@ app and the next stable release installs over it.
 - **Hidden renderers**: Renderers can be hidden and will be removed as DIAL targets from the cast menu. Useful for TVs or other devices you don't want listed
 - **Full casting control**: Native casting control from YouTube and YouTube Music, including seeking, synced buffering, volume controls, next/previous track controls, autoplay, shuffle, repeat, and track metadata
 - **Manual code pairing**: if your network blocks YouTube and YouTube Music from discovering renderers, a card's menu has *Pair manually with code*, which shows a code to type under Link with TV code in the app.
-- **Clear on disconnect**: with *Clear the renderer when a cast ends* off (the default), the renderer and its card in DialUP keep the last track after a disconnect. With it on, both are emptied. The card's stop button always empties both.
+- **Clear on disconnect**: with *Clear the renderer when a cast ends* off (the default), the renderer and its card in DialUP keep the last track after a disconnect. With it on, both are emptied. The card's stop button always empties both. Closing the player in YouTube empties the card and stops the renderer.
 - **Idle disconnect**: optionally end a cast that stays paused for 15 minutes, 30 minutes, 1 hour or 2 hours (Settings; off by default). The renderer's queue is cleared only if *Clear the renderer when a cast ends* is on.
 - **A killed YouTube app doesn't end the cast**: if the phone's YouTube or YouTube Music app is killed or updated, the speaker keeps playing and the queue goes on; open the app again to take control. Pressing disconnect in the app still ends the cast.
 - **Wi-Fi recovery**: Brief Wi-Fi drops don't end the cast; the bridge resyncs when Wi-Fi returns

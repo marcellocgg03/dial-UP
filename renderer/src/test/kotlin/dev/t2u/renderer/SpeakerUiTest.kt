@@ -44,8 +44,8 @@ class SpeakerUiTest {
     }
 
     @Test
-    @DisplayName("a cast track shows in the speaker's snapshot and stays on it after a stop")
-    fun aCastTrackShowsAndStaysAfterAStop() = h.run<Unit> {
+    @DisplayName("a cast track shows in the speaker's snapshot and leaves it when the sender closes its player")
+    fun aCastTrackShowsAndLeavesWhenThePlayerCloses() = h.run<Unit> {
         h.innerTube.scriptNext(A, previousId = null, nextId = B, index = 0)
         h.innerTube.scriptNext(B, previousId = A, nextId = null, index = 1)
         val bridge = h.newBridge()
@@ -66,8 +66,10 @@ class SpeakerUiTest {
         assertNotNull(bridge.renderer(HARNESS_RENDERER_UDN))
 
         h.rpc("cl", "stopVideo")
-        h.awaitUntil("the entry is stopped") { bridge.speakers.value.single().status == PlayerStatus.STOPPED }
-        assertEquals(A, bridge.speakers.value.single().track?.videoId)
+        h.awaitUntil("the entry left the track") {
+            val s = bridge.speakers.value.single()
+            s.status == PlayerStatus.STOPPED && s.track == null
+        }
     }
 
     @Test
