@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.3.3
 
 ### Fixed
 
@@ -9,6 +9,7 @@
 ### Changed
 
 - **Every way of ending a cast goes through one place** (disconnect, idle limit, card stop button, notification Stop, hiding a speaker, Sonos group changes). What each does to the speaker is unchanged.
+- **The description of *Clear the renderer when a cast ends* says "disconnected"**, not "manually disconnected": it covers the idle limit too.
 
 ## 1.3.2
 
