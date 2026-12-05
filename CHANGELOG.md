@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- **A speaker card keeps its track after a disconnect.** The card went blank on every stop, also with *Clear the renderer when a cast ends* off, although the speaker kept the track. The card is now emptied only when the speaker is cleared, or when it plays another source. Tested with JVM tests, and on a phone: with one speaker, a disconnect with the setting off and on, and the card stop button; with two grouped speakers, removing one during a cast.
+- **A speaker card keeps its track after a disconnect.** The card went blank on every stop, also with *Clear the renderer when a cast ends* off, although the speaker kept the track. The card is now emptied only when the speaker is cleared, when it plays another source, or when you close the player in YouTube. Tested with JVM tests, and on a phone: with one speaker, a disconnect with the setting off and on, the card stop button, closing the player, and the notification Stop; with two grouped speakers, removing one during a cast.
 
 ### Changed
 

@@ -547,7 +547,7 @@ class YouTubeApp(
             "pause" -> if (!loads.afterLoads { player.pause(aid) }) player.pause(aid)
             "stopVideo" -> {
                 loads.dropPending()
-                player.stop(aid)
+                player.stopVideo(aid)
             }
             "play" -> loads.submit { player.resume(aid) }
         }

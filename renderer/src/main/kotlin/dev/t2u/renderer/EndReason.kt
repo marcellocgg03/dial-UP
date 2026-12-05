@@ -4,12 +4,16 @@ package dev.t2u.renderer
 
 /**
  * Why a cast on a speaker is stopped or ended. Every trigger passes one of these to [Renderer.end], and this is the one
- * place that says what happens to the speaker. [alwaysClears] true: the speaker and the card are emptied whatever the
- * clear-when-cast-ends setting says; false: only when the setting is on. A clear never touches another source's playback.
+ * place that says what happens to the speaker and its card. [alwaysClears] true: the speaker and the card are emptied
+ * whatever the clear-when-cast-ends setting says; false: only when the setting is on, except [PLAYER_CLOSED]. A clear never
+ * touches another source's playback.
  */
 enum class EndReason(val alwaysClears: Boolean) {
     /** The cast ended for the sender: a disconnect, the idle limit or a playback failure. The player has already stopped. */
     CAST_ENDED(false),
+
+    /** The sender closed its player. The card is emptied; the speaker was stopped and keeps its track, whatever the setting. */
+    PLAYER_CLOSED(false),
 
     /** The Stop button on the speaker's card. */
     CARD_STOP(true),

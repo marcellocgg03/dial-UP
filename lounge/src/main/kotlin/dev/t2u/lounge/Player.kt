@@ -176,6 +176,9 @@ abstract class Player {
      */
     open suspend fun doClear() {}
 
+    /** Called by [stopVideo] after the stop. */
+    open suspend fun doStopVideo() {}
+
     /**
      * Reports LOADING, calls doPlay, then reports PLAYING (or STOPPED when doPlay fails, so the
      * sender does not keep a loading spinner). A doPlay that throws counts as a failure.
@@ -240,6 +243,15 @@ abstract class Player {
         log("stop")
         val result = doStop()
         if (result) setStatusAndEmit(PlayerStatus.STOPPED, aid)
+        return result
+    }
+
+    /**
+     * The sender closed its player (`stopVideo`): [stop], then [doStopVideo], also when there was nothing left to stop.
+     */
+    suspend fun stopVideo(aid: Int? = null): Boolean {
+        val result = stop(aid)
+        doStopVideo()
         return result
     }
 
