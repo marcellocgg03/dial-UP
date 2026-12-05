@@ -1,6 +1,6 @@
 package dev.t2u.renderer
 
-// CAST-06, speaker side (plan 03-08): after a disconnect or a service Stop the speaker is left with nothing
+// CAST-06, speaker side (plan 03-08): after a clear (see EndReason) the speaker is left with nothing
 // loaded, and only when the speaker still holds one of this app's own streams. GPL-3.0-only.
 //
 // Every test method has a block body that returns Unit: JUnit Jupiter silently skips a test whose expression

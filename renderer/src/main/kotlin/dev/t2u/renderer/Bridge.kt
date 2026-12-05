@@ -1083,9 +1083,9 @@ class Bridge(net: BridgeNetwork, private val deps: BridgeDeps) {
      * is destroyed (byebye, DIAL port closed, loungeScreenDisconnected), then the SSDP client, the responder and the media
      * server stop. Each step is isolated, so one failure never skips the rest. Safe to call twice.
      *
-     * With [clearSpeakers] every speaker this app loaded is emptied first (in parallel, each bounded, see
-     * [RendererRegistry.removeAll]). Switching the bridge off passes [EndReason.BRIDGE_OFF]. Without [end] the speakers are
-     * not touched: a Wi-Fi rebind or a lost network (the speaker may still be playing), and a start that failed.
+     * With [end] every speaker is first told why (in parallel, each bounded, see [RendererRegistry.removeAll]).
+     * Switching the bridge off passes [EndReason.BRIDGE_OFF]. Without [end] the speakers are not touched: a Wi-Fi rebind
+     * or a lost network (the speaker may still be playing), and a start that failed.
      */
     suspend fun stop(end: EndReason? = null) {
         if (!stopped.compareAndSet(false, true)) return

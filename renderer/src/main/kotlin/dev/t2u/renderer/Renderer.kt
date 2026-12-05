@@ -1285,7 +1285,7 @@ class Renderer(
         // The track and the polling are forgotten either way, but a speaker that plays another source gets no Stop.
         // A speaker that holds nothing still gets it (harmless, as before). The switch shortcut comes before any speaker read.
         val stopped = if (destroyed) {
-            // The registry's stopOne/clearOne already sent the Stop before the removal; the lounge shutdown that follows
+            // The registry already ended the cast ([end]) before the removal; the lounge shutdown that follows
             // must not wait on a speaker that may never answer.
             true
         } else if (switching != null) {
@@ -2120,7 +2120,7 @@ class Renderer(
             resetJob = scope.launch { resetLoaded(c, at, "stopped-after-keep") }
         } else {
             // Stop pressed on the speaker, or a stream that died early: mirror it, do not skip the song.
-            // The track stays loaded (clearing is only for a disconnect and the service Stop).
+            // The track stays loaded and on the card (only [end] clears).
             note(
                 "info",
                 "Track stopped on the speaker at ${p?.rel?.toInt()} of ${p?.dur?.toInt()} s - mirroring the stop, not advancing",

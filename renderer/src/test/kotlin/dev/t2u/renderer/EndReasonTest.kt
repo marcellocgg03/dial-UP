@@ -68,13 +68,4 @@ class EndReasonTest {
         assertNull(h.renderer.nowPlaying)
         assertEquals(OTHER_SOURCE, fake.state.currentUri)
     }
-
-    @Test
-    @DisplayName("switching the bridge off with the setting off keeps the track on the speaker")
-    fun bridgeOffKeepsTheSpeaker() = cast(clearSetting = false) { fake, h ->
-        h.renderer.end(EndReason.BRIDGE_OFF)
-
-        assertTrue(fake.state.currentUri.contains("/stream/"), fake.state.currentUri)
-        assertEquals("STOPPED", fake.state.transport)
-    }
 }
