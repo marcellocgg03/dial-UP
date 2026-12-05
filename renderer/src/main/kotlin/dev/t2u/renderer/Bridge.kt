@@ -331,14 +331,6 @@ class Bridge(net: BridgeNetwork, private val deps: BridgeDeps) {
     /** How many file builds and source downloads run now (0 without a file builder); the yt-dlp updater waits while it is above 0. */
     fun activeBuilds(): Int = mediaServer?.activeBuilds() ?: 0
 
-    /** Whether a cast that ends empties the speaker now: the app's supplier when it answers, else the fixed config flag. */
-    private fun clearOnCastEndNow(): Boolean = try {
-        deps.clearOnCastEnd?.invoke() ?: (effective ?: deps.config).clearOnCastEnd
-    } catch (e: Throwable) {
-        e.rethrowIfCancellation()
-        (effective ?: deps.config).clearOnCastEnd
-    }
-
     /**
      * Drops the speaker [udn] as a DIAL target at once and keeps it out until [unhide]. The speaker joins the
      * hidden set first, so every guard (alive, retry, a setup in flight) refuses it before the receiver goes; then a playing
@@ -361,7 +353,7 @@ class Bridge(net: BridgeNetwork, private val deps: BridgeDeps) {
             return true
         }
         if (!store.add(HiddenSpeaker(udn, speaker.name ?: udn, speaker.address))) return false
-        reg.hide(udn, stop = true, clear = clearOnCastEndNow())
+        reg.hide(udn)
         emit("hidden", "udn" to udn, "name" to speaker.name)
         return true
     }
@@ -449,7 +441,7 @@ class Bridge(net: BridgeNetwork, private val deps: BridgeDeps) {
         // empty with nothing to refill it, so the skipped search is logged and the speakers stay as they are.
         val client = ssdp
         if (networkDown || client == null || !client.isBound()) return searchNow(trigger)
-        registry?.removeAll(clearSpeakers = clearOnCastEndNow(), stopSpeakers = true)
+        registry?.removeAll(EndReason.BRIDGE_OFF)
         val sent = searchNow(trigger)
         // a speaker whose setup failed is otherwise held back for minutes, and its search replies are ignored meanwhile
         if (sent) handlerScope.launch { registry?.retryFailedNow() }
@@ -730,7 +722,7 @@ class Bridge(net: BridgeNetwork, private val deps: BridgeDeps) {
             val renderer = reg.renderers().filterIsInstance<Renderer>().firstOrNull { it.udn == coordinator } ?: continue
             if (!renderer.casting && coordinator !in castingAtLastRead) continue
             loss.speakers.forEach { toEmpty[it] = deps.clock() + LEFT_GROUP_CLEAR_MS }
-            if (loss.dissolved) renderer.endGroupCast()
+            if (loss.dissolved) renderer.end(EndReason.GROUP_BROKE)
         }
         // decided first: removing a coordinator changes who counts as a member
         for (udn in reg.renderers().map { it.udn }.filter { sonos.isMember(it) }) {
@@ -738,7 +730,7 @@ class Bridge(net: BridgeNetwork, private val deps: BridgeDeps) {
         }
         reg.renderers().filterIsInstance<Renderer>().forEach { it.refreshGroupName() }
         toEmpty.values.removeAll { it < deps.clock() }
-        reg.renderers().filterIsInstance<Renderer>().forEach { if (toEmpty.remove(it.udn) != null) it.clearAfterGroupCast() }
+        reg.renderers().filterIsInstance<Renderer>().forEach { if (toEmpty.remove(it.udn) != null) it.end(EndReason.LEFT_GROUP) }
         castingAtLastRead = castingNow(reg)
         if (read.search) multicastSearch("ungroup")
     }
@@ -1091,19 +1083,15 @@ class Bridge(net: BridgeNetwork, private val deps: BridgeDeps) {
      * is destroyed (byebye, DIAL port closed, loungeScreenDisconnected), then the SSDP client, the responder and the media
      * server stop. Each step is isolated, so one failure never skips the rest. Safe to call twice.
      *
-     * With [clearSpeakers] every speaker this app loaded is emptied first (in parallel, each bounded, see
-     * [RendererRegistry.removeAll]). Clear only on an explicit service Stop: a Wi-Fi rebind (the bridge comes
-     * straight back), a start that failed, a goodbye and a stale speaker leave the speaker alone.
-     *
-     * Switching the bridge off ends playback. With [stopSpeakers] every speaker that is playing gets a Stop and keeps
-     * its track loaded; only [clearSpeakers] (the setting to empty speakers when a cast ends) also empties it. Neither flag:
-     * the speakers are not touched (the reload-config restart, where the bridge comes straight back).
+     * With [end] every speaker is first told why (in parallel, each bounded, see [RendererRegistry.removeAll]).
+     * Switching the bridge off passes [EndReason.BRIDGE_OFF]. Without [end] the speakers are not touched: a Wi-Fi rebind
+     * or a lost network (the speaker may still be playing), and a start that failed.
      */
-    suspend fun stop(clearSpeakers: Boolean = false, stopSpeakers: Boolean = false) {
+    suspend fun stop(end: EndReason? = null) {
         if (!stopped.compareAndSet(false, true)) return
         withContext(NonCancellable) {
             step("handlers") { handlerJob.cancelAndJoin() }
-            step("receivers") { registry?.removeAll(clearSpeakers, stopSpeakers) }
+            step("receivers") { registry?.removeAll(end) }
             step("ssdp-client") { withContext(Dispatchers.IO) { ssdp?.stop() } }
             step("ssdp-responder") { withContext(Dispatchers.IO) { responder?.stop() } }
             step("media") { withContext(Dispatchers.IO) { mediaServer?.stop() } }

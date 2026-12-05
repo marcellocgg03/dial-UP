@@ -403,7 +403,7 @@ class RendererTest {
             assertNotNull(r.nowPlaying)
             assertTrue(r.doStop())
             assertEquals("STOPPED", fake.state.transport)
-            assertNull(r.nowPlaying)
+            assertNotNull(r.nowPlaying, "a plain stop keeps the track on the card")
         }
     }
 
@@ -841,58 +841,6 @@ class RendererTest {
                     hold.release.complete(Unit)
                     load.await()
                 }
-            }
-        }
-    }
-
-    @Test
-    @DisplayName("a clear before any load was started sends nothing")
-    fun aClearBeforeAnyLoadDoesNothing() {
-        withFake { fake ->
-            Harness(fake).use { h ->
-                h.renderer.init()
-                val before = fake.calls.size
-
-                h.renderer.clearSpeaker()
-
-                assertEquals(before, fake.calls.size, fake.calls.drop(before).map { it.action }.toString())
-            }
-        }
-    }
-
-    @Test
-    @DisplayName("a clear while the speaker is on another source leaves it alone")
-    fun aClearWhileTheSpeakerIsOnAnotherSourceLeavesItAlone() {
-        withFake { fake ->
-            Harness(fake).use { h ->
-                h.renderer.init()
-                assertTrue(h.renderer.doPlay(Video(A), 0.0))
-                fake.state.currentUri = "http://192.168.1.50/other.mp3"
-                val before = fake.calls.size
-
-                h.renderer.clearSpeaker()
-
-                val sent = fake.calls.drop(before).map { it.action }
-                assertTrue(sent.none { it == "Stop" || it == "SetAVTransportURI" }, "sent $sent")
-                assertEquals("http://192.168.1.50/other.mp3", fake.state.currentUri)
-            }
-        }
-    }
-
-    @Test
-    @DisplayName("a clear after a finished load still empties the speaker")
-    fun aClearAfterAFinishedLoadStillEmptiesTheSpeaker() {
-        withFake { fake ->
-            Harness(fake).use { h ->
-                h.renderer.init()
-                assertTrue(h.renderer.doPlay(Video(A), 0.0))
-                assertTrue(fake.state.currentUri.contains("/stream/"), fake.state.currentUri)
-
-                h.renderer.clearSpeaker()
-
-                assertEquals("", fake.state.currentUri)
-                assertTrue(emptyUriSentAt(fake) >= 0)
-                assertNull(h.renderer.nowPlaying)
             }
         }
     }

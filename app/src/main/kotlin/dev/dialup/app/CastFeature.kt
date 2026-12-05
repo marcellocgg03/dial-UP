@@ -18,6 +18,7 @@ import dev.t2u.media.YtDlpSourceDownloader
 import dev.t2u.renderer.Bridge
 import dev.t2u.renderer.BridgeDeps
 import dev.t2u.renderer.BridgeNetwork
+import dev.t2u.renderer.EndReason
 import dev.t2u.renderer.NETWORK_SETTLE_MS
 import dev.t2u.renderer.SpeakerUi
 import dev.t2u.upnp.EventSink
@@ -308,12 +309,12 @@ class CastFeature : SpikeFeature, CastCountSource, NetworkStateSource {
         // The shutdown runs on the process scope, never on the calling (main) thread, and never waits here.
         // The token is registered before this returns, so a start on a new service instance sees the stop in flight.
         val h = host
-        val clear = !preserveSpeakerPlayback && settings?.data?.value?.clearOnCastEnd == true
+        val end = if (preserveSpeakerPlayback) null else EndReason.BRIDGE_OFF
         val token = BridgeLifecycle.beginStop()
         BridgeLifecycle.scope.launch {
             val started = System.nanoTime()
             try {
-                BridgeLifecycle.mutex.withLock { stopBridge(clearSpeakers = clear, stopSpeakers = !preserveSpeakerPlayback) }
+                BridgeLifecycle.mutex.withLock { stopBridge(end) }
             } catch (t: Throwable) {
                 t.rethrowIfCancellation()
                 runCatching { h?.evidence?.event("feature-error", featureErrorFields("stop-bridge", t)) }
@@ -574,11 +575,8 @@ class CastFeature : SpikeFeature, CastCountSource, NetworkStateSource {
         scheduleWarmUp(h, b)
     }
 
-    /**
-     * Call with the lifecycle lock held. [stopSpeakers]: stop every playing speaker first. [clearSpeakers]: also empty
-     * every speaker's transport URI (only with the clear-on-cast-end setting on). Neither: the speakers are not touched.
-     */
-    private suspend fun stopBridge(clearSpeakers: Boolean, stopSpeakers: Boolean = false) {
+    /** Call with the lifecycle lock held. [end] says why playback ends; null leaves the speakers alone. */
+    private suspend fun stopBridge(end: EndReason?) {
         val b = bridge
         bridge = null
         startedWith = null
@@ -587,7 +585,7 @@ class CastFeature : SpikeFeature, CastCountSource, NetworkStateSource {
         countJob?.cancel()
         countJob = null
         try {
-            b?.stop(clearSpeakers, stopSpeakers)
+            b?.stop(end)
         } finally {
             count.value = CastCount(0, 0)
             networkLossCount.value = CastCount(0, 0)
@@ -653,7 +651,7 @@ class CastFeature : SpikeFeature, CastCountSource, NetworkStateSource {
 
         override suspend fun startGuarded(reason: String): Boolean = startBridgeGuarded(h, reason)
 
-        override suspend fun stopKeepingSpeakers() = stopBridge(clearSpeakers = false)
+        override suspend fun stopKeepingSpeakers() = stopBridge(end = null)
 
         override fun scheduleStartRetry() = scheduleStartRetry(h)
 
