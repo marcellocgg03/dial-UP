@@ -23,7 +23,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  *  - Phone awake (screen on, or casting with the wake lock): housekeeping every 5 minutes from the
  *    in-process timer, the retry check every 10 s; a failed setup is retried within 5 min 10 s (the
  *    requirement is "within about five minutes").
- *  - Doze (nothing casting, no wake lock): idle housekeeping runs are at most nine minutes ([IDLE_HOUSEKEEPING_BOUND_MS])
+ *  - Doze (nothing casting, no wake lock): idle housekeeping runs are at most nine minutes (soak-report's default bound)
  *    apart. Basis: the Android Doze documentation says setAndAllowWhileIdle alarms fire no more than once per nine
  *    minutes per app; AOSP AlarmManagerService gives an app on the battery-optimisation allowlist (the service only
  *    runs with that exemption) FLAG_ALLOW_WHILE_IDLE_UNRESTRICTED and leaves the inexact window of 75 % of the
@@ -37,9 +37,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 object HousekeepingAlarm {
     /** Delay of each alarm; the in-process timer of the bridge uses the same five minutes. */
     const val HOUSEKEEPING_ALARM_MS: Long = 300_000L
-
-    /** The documented Doze worst case between two idle housekeeping runs; soak-report's default bound is the same. */
-    const val IDLE_HOUSEKEEPING_BOUND_MS: Long = 540_000L
 
     const val ACTION_HOUSEKEEPING: String = "dev.dialup.HOUSEKEEPING"
     const val EXTRA_DUE: String = "due"
