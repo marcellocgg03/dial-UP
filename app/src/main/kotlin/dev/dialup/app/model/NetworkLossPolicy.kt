@@ -58,7 +58,9 @@ class NetworkLossWatcher(
             val since = lostAt ?: clock().also { lostAt = it }
             val wait = windowMs - (clock() - since)
             if (wait > 0) delay(wait)
-            emit((if (isCasting) LossAction.STOP_EXPIRED else LossAction.STOP_IDLE) to (clock() - since))
+            val downFor = clock() - since
+            // The window has been waited out above, whatever the clock read.
+            emit(lossAction(false, if (isCasting) 1 else 0, maxOf(downFor, windowMs), windowMs) to downFor)
         }.first()
         onStop(decision.first, decision.second)
     }
