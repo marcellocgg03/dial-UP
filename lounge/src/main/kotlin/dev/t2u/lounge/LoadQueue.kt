@@ -10,8 +10,9 @@ import kotlinx.coroutines.launch
  * seek or a volume change that follows is handled while the load runs; a stop reaches the renderer, which ends the load
  * (its `loadSeq`). A stop or a reset calls [dropPending], so a load that had not started never plays after it.
  *
- * Loads that wait are kept in order: three presses of Next are still three skips. [replacePending] is for a command that names
- * the track itself (a new playlist), which makes the loads still waiting meaningless.
+ * Loads that wait are kept in order: three `next` commands are still three skips. [replacePending] is for a command that names
+ * the track itself (a new playlist, which is what the YouTube app sends for a press of Next in a list): the newest choice wins
+ * and the loads still waiting never run.
  */
 internal class LoadQueue(
     private val scope: CoroutineScope,

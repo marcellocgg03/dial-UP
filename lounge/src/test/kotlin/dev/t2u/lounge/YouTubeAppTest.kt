@@ -1630,4 +1630,51 @@ class YouTubeAppTest {
         awaitUntil(what = "the pause and the seek after the load") { "pause" in player.calls && "seek:30.0" in player.calls }
         assertTrue(player.calls.indexOf("pause") > player.calls.indexOf("play:VID00000001"))
     }
+
+    private fun listAt(index: Int, vararg ids: String) = buildJsonObject {
+        put("videoId", ids[index])
+        put("currentIndex", index.toString())
+        put("listId", "LIST1")
+        put("currentTime", "0")
+        put("videoIds", ids.joinToString(","))
+    }
+
+    @Test
+    fun aNewPlaylistChoiceReplacesTheLoadsStillWaiting() = run<Unit> {
+        val gate = CompletableDeferred<Unit>()
+        player.beforePlay = { gate.await() }
+        startedApp()
+        connect()
+        val ids = arrayOf("VID00000001", "VID00000002", "VID00000003", "VID00000004")
+        rpc("cl", "setPlaylist", listAt(0, *ids))
+        awaitUntil(what = "the first load started") { "play:VID00000001" in player.calls }
+        rpc("cl", "setPlaylist", listAt(1, *ids))
+        rpc("cl", "setPlaylist", listAt(2, *ids))
+        rpc("cl", "setPlaylist", listAt(3, *ids))
+        barrier("cl")
+        gate.complete(Unit)
+        awaitUntil(what = "the newest choice played") { "play:VID00000004" in player.calls }
+        delay(300)
+        assertEquals(
+            listOf("play:VID00000001", "play:VID00000004"),
+            player.calls.filter { it.startsWith("play:") },
+            "the choices in between never play",
+        )
+    }
+
+    @Test
+    fun aDisconnectDuringASlowLoadDropsTheLoadsThatWait() = run<Unit> {
+        val gate = CompletableDeferred<Unit>()
+        player.beforePlay = { gate.await() }
+        startedApp()
+        connect()
+        rpc("cl", "setPlaylist", listAt(0, "VID00000001", "VID00000002"))
+        awaitUntil(what = "the load started") { "play:VID00000001" in player.calls }
+        rpc("cl", "next")
+        rpc("cl", "loungeStatus", loungeStatus(emptyList(), "dev-1", ui = "true"))
+        awaitUntil(what = "the disconnect handled while the load is open") { disconnects.isNotEmpty() }
+        gate.complete(Unit)
+        delay(500)
+        assertEquals(listOf("play:VID00000001"), player.calls.filter { it.startsWith("play:") })
+    }
 }
