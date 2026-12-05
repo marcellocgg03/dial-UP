@@ -34,16 +34,15 @@ enum class SpeakerAction { PLAY, PAUSE, STOP, PREVIOUS, NEXT }
 
 /**
  * Runs a card [action] on this speaker. A card command is a local command (no sender id): it goes through the same [Renderer]
- * player methods as the phone's commands, so the YouTube sender sees it as a normal state change. STOP stops and clears the
- * speaker whether or not the clear-when-cast-ends setting is on; clearing leaves a speaker playing another source alone.
+ * player methods as the phone's commands, so the YouTube sender sees it as a normal state change. STOP is
+ * [EndReason.CARD_STOP].
  * Returns whether the speaker did what was asked.
  */
 suspend fun Renderer.perform(action: SpeakerAction): Boolean = when (action) {
     SpeakerAction.PLAY -> resume()
     SpeakerAction.PAUSE -> pause()
     SpeakerAction.STOP -> {
-        stop()
-        clearSpeaker()
+        end(EndReason.CARD_STOP)
         true
     }
     SpeakerAction.PREVIOUS -> previous()

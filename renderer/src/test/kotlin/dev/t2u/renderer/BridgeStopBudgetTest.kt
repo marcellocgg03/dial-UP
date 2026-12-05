@@ -52,13 +52,13 @@ class BridgeStopBudgetTest {
     }
 
     private suspend fun stopAgainstASilentSpeaker(clear: Boolean) {
-        val bridge = h.newBridge(h.testConfig(clearOnCastEnd = false))
+        val bridge = h.newBridge(h.testConfig(clearOnCastEnd = clear))
         val dialPort = castUntilPlaying(bridge)
         val media = mediaPort(bridge)
         h.fakeRenderer.beforeAction = { delay(30_000) }
 
         val t0 = System.nanoTime()
-        if (clear) bridge.stop(clearSpeakers = true) else bridge.stop(stopSpeakers = true)
+        bridge.stop(EndReason.BRIDGE_OFF)
         val tookMs = (System.nanoTime() - t0) / 1_000_000
 
         val limit = CLEAR_BUDGET_MS + RendererRegistry.DESTROY_BUDGET_MS + 1000

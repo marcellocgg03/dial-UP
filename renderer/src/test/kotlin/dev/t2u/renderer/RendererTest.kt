@@ -403,7 +403,7 @@ class RendererTest {
             assertNotNull(r.nowPlaying)
             assertTrue(r.doStop())
             assertEquals("STOPPED", fake.state.transport)
-            assertNull(r.nowPlaying)
+            assertNotNull(r.nowPlaying, "a plain stop keeps the track on the card")
         }
     }
 

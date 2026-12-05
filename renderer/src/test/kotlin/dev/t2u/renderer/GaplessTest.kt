@@ -748,12 +748,12 @@ internal class GaplessTest {
                 assertTrue(r.stop())
                 assertTrue(fake.count("Stop") > stopsBefore, "the Stop reached the speaker")
                 assertEquals("STOPPED", fake.state.transport)
-                assertEquals(null, r.nowPlaying)
+                assertEquals(A, r.nowPlaying?.videoId, "the card keeps the stopped track")
 
                 waitUntil { !r.queue.isUpdating }
                 delay(300)
                 assertTrue(h.notes("Now playing").none { (it["message"] as String).contains("continued gaplessly") })
-                assertEquals(null, r.nowPlaying)
+                assertEquals(A, r.nowPlaying?.videoId, "the card keeps the stopped track")
                 assertTrue(h.released.contains(streamPath(2)), "B's stream was released: ${h.released}")
             }
         }

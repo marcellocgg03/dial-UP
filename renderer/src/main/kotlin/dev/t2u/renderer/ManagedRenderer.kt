@@ -40,11 +40,10 @@ interface ManagedRenderer {
     suspend fun destroy()
 
     /**
-     * Empties the speaker's transport URI when it still holds a stream this app loaded. Bounded,
-     * never throws and does nothing once destroyed. The default does nothing; the registry calls it only
-     * on an explicit service Stop, before [destroy].
+     * Stops or ends the cast on this speaker; [EndReason] says what happens to it. Does nothing once destroyed. The default
+     * does nothing; the registry calls it before [destroy] when playback is meant to end.
      */
-    suspend fun clearSpeaker() {}
+    suspend fun end(reason: EndReason) {}
 
     /**
      * Brings the speaker's cast receiver back when it stopped itself (a lounge session failed for good) and its

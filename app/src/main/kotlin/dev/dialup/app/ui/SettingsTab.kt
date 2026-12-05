@@ -151,7 +151,7 @@ fun SettingsTab(presenter: SettingsPresenter, model: AppModel, modifier: Modifie
         HorizontalDivider()
         SwitchRow(
             title = "Clear the renderer when a cast ends",
-            support = "When a cast is manually disconnected, empty the renderer's queue",
+            support = "When a cast is disconnected, empty the renderer's queue",
             checked = ui.clearOnCastEnd,
             onChange = { presenter.setClearOnCastEnd(it) },
             tag = "setting-clear-on-end",

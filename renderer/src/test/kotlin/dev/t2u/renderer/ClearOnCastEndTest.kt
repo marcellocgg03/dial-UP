@@ -97,14 +97,14 @@ class ClearOnCastEndTest {
     // ------------------------------------------------------------------------------------------ bridge stop paths (D-03)
 
     @Test
-    @DisplayName("Bridge.stop with stopSpeakers and no clear stops a playing speaker and leaves its URI")
+    @DisplayName("Bridge.stop for a switch-off with the setting off stops a playing speaker and leaves its URI")
     fun stopSpeakersWithoutClear() = h.run<Unit> {
         val bridge = h.newBridge(h.testConfig(clearOnCastEnd = false))
         castUntilLoaded(bridge)
         val loaded = h.fakeRenderer.state.currentUri
         val stopsBefore = h.speakerCount("Stop")
 
-        bridge.stop(clearSpeakers = false, stopSpeakers = true)
+        bridge.stop(EndReason.BRIDGE_OFF)
 
         assertTrue(h.speakerCount("Stop") > stopsBefore, "the speaker received a Stop: ${h.fakeRenderer.calls.map { it.action }}")
         assertEquals(0, emptiedUris(), "no empty SetAVTransportURI: ${h.setAvTransportUris()}")
@@ -112,13 +112,13 @@ class ClearOnCastEndTest {
     }
 
     @Test
-    @DisplayName("Bridge.stop with clearSpeakers empties the speaker as before")
+    @DisplayName("Bridge.stop for a switch-off with the setting on empties the speaker")
     fun stopWithClearEmptiesTheSpeaker() = h.run<Unit> {
         val bridge = h.newBridge(h.testConfig(clearOnCastEnd = true))
         castUntilLoaded(bridge)
         val stopsBefore = h.speakerCount("Stop")
 
-        bridge.stop(clearSpeakers = true, stopSpeakers = true)
+        bridge.stop(EndReason.BRIDGE_OFF)
 
         assertTrue(h.speakerCount("Stop") > stopsBefore, "the speaker received a Stop")
         assertEquals(1, emptiedUris(), "exactly one empty SetAVTransportURI: ${h.setAvTransportUris()}")
@@ -126,11 +126,11 @@ class ClearOnCastEndTest {
     }
 
     @Test
-    @DisplayName("Bridge.stop without either flag does not clear the speaker (the reload-config path)")
+    @DisplayName("Bridge.stop with no reason does not clear the speaker (the reload-config path)")
     fun stopWithoutFlagsDoesNotClear() = h.run<Unit> {
         // Tearing a renderer down already stops its cast receiver, which resets the player and so sends Stop to a speaker that
-        // is playing (YouTubeApp.stop, pre-existing). What the flags add is the bounded, ordered Stop (the registry-level tests below)
-        // and the clear; with neither flag the speaker is left loaded.
+        // is playing (YouTubeApp.stop, pre-existing). What a reason adds is the bounded, ordered Stop (the registry-level tests below)
+        // or the clear; with no reason the speaker is left loaded.
         val bridge = h.newBridge(h.testConfig(clearOnCastEnd = true))
         castUntilLoaded(bridge)
         val loaded = h.fakeRenderer.state.currentUri
@@ -141,7 +141,7 @@ class ClearOnCastEndTest {
         assertEquals(loaded, h.fakeRenderer.state.currentUri)
     }
 
-    // ------------------------------------------------------------------------------------------ registry level (stopOne)
+    // ------------------------------------------------------------------------------------------ registry level
 
     /** A speaker that is a Player as well, recording the Stop the registry sends it. */
     private class PlayingSpeaker(
@@ -172,7 +172,7 @@ class ClearOnCastEndTest {
         override suspend fun doGetVolume() = Volume(10, false)
         override suspend fun doGetPosition() = 0.0
         override suspend fun doGetDuration() = 0.0
-        override suspend fun clearSpeaker() { timeline.add("clear:$udn") }
+        override suspend fun end(reason: EndReason) { stop() }
     }
 
     private class StopRig(stopBudgetMs: Long = 4000, stopTakes: suspend () -> Unit = {}) {
@@ -205,7 +205,7 @@ class ClearOnCastEndTest {
     }
 
     @Test
-    @DisplayName("removeAll(stopSpeakers) stops the playing speakers in parallel before they are destroyed, and clears none")
+    @DisplayName("removeAll with a reason ends the playing speakers in parallel before they are destroyed")
     fun registryStopsPlayingSpeakers() = runBlocking<Unit> {
         val rig = StopRig(stopTakes = { delay(300) })
         rig.alive("a", "192.168.50.41")
@@ -215,7 +215,7 @@ class ClearOnCastEndTest {
         rig.playing("b")
 
         val t0 = System.nanoTime()
-        rig.registry.removeAll(stopSpeakers = true)
+        rig.registry.removeAll(EndReason.BRIDGE_OFF)
         val ms = (System.nanoTime() - t0) / 1_000_000
 
         val tl = rig.timeline
@@ -224,7 +224,6 @@ class ClearOnCastEndTest {
             assertTrue(tl.indexOf("stop-end:$u") in 0 until tl.indexOf("destroy:$u"), tl.toString())
         }
         assertTrue("stop-start:idle" !in tl, "a speaker that plays nothing gets no Stop: $tl")
-        assertTrue(tl.none { it.startsWith("clear:") }, "stopSpeakers alone clears nothing: $tl")
         assertEquals(0, rig.registry.count.value)
     }
 
@@ -236,23 +235,10 @@ class ClearOnCastEndTest {
         rig.playing("a")
 
         val t0 = System.nanoTime()
-        rig.registry.removeAll(stopSpeakers = true)
+        rig.registry.removeAll(EndReason.BRIDGE_OFF)
         val ms = (System.nanoTime() - t0) / 1_000_000
 
         assertTrue(ms < 1500, "took $ms ms")
         assertTrue("destroy:a" in rig.timeline, rig.timeline.toString())
-    }
-
-    @Test
-    @DisplayName("clearSpeakers wins over stopSpeakers: the clear (which stops) runs and no separate Stop is sent first")
-    fun clearTakesOverTheStop() = runBlocking<Unit> {
-        val rig = StopRig()
-        rig.alive("a", "192.168.50.41")
-        rig.playing("a")
-
-        rig.registry.removeAll(clearSpeakers = true, stopSpeakers = true)
-
-        assertEquals(listOf("clear:a", "destroy:a"), rig.timeline.filter { !it.startsWith("stop-") }, rig.timeline.toString())
-        assertTrue("stop-start:a" !in rig.timeline, rig.timeline.toString())
     }
 }

@@ -59,7 +59,7 @@ private class StubSpeaker(
         timeline.add("destroy:$udn")
     }
 
-    override suspend fun clearSpeaker() {
+    override suspend fun end(reason: EndReason) {
         clearCalls.incrementAndGet()
         timeline.add("clear-start:$udn")
         onClear()
@@ -158,7 +158,7 @@ class ClearSpeakerTest {
                 fake.state.currentUri = "http://127.0.0.1:8000/stream/00000000000000000000000000000001.m4a"
                 val before = fake.calls.size
 
-                h.renderer.clearAfterGroupCast()
+                h.renderer.end(EndReason.LEFT_GROUP)
 
                 assertEquals(1, fake.calls.drop(before).count { it.action == "Stop" })
                 assertEquals("", fake.state.currentUri)
@@ -175,7 +175,7 @@ class ClearSpeakerTest {
                 fake.state.currentUri = OTHER
                 val before = fake.calls.size
 
-                h.renderer.clearAfterGroupCast()
+                h.renderer.end(EndReason.LEFT_GROUP)
 
                 val after = fake.calls.drop(before)
                 assertTrue(after.none { it.action == "Stop" || it.action == "SetAVTransportURI" }, "sent ${after.actions()}")
@@ -183,7 +183,7 @@ class ClearSpeakerTest {
 
                 assertTrue(h.renderer.play(Video(DQW), 0.0))
                 val loaded = fake.state.currentUri
-                h.renderer.clearAfterGroupCast()
+                h.renderer.end(EndReason.LEFT_GROUP)
 
                 assertEquals(loaded, fake.state.currentUri)
                 assertTrue(clearsSent(fake).isEmpty())
@@ -202,7 +202,7 @@ class ClearSpeakerTest {
                 fake.state.currentUri = "http://127.0.0.1:8000/stream/00000000000000000000000000000001.m4a"
                 val hold = Hold(heldAction)
                 fake.beforeAction = hold::onCall
-                val clear = h.scope.async { h.renderer.clearAfterGroupCast() }
+                val clear = h.scope.async { h.renderer.end(EndReason.LEFT_GROUP) }
                 withTimeout(5000) { hold.entered.await() }
 
                 assertTrue(h.renderer.play(Video(DQW), 0.0), "a new cast starts")
@@ -665,7 +665,7 @@ class ClearSpeakerTest {
     }
 
     @Test
-    @DisplayName("removeAll(clearSpeakers = true) clears every speaker in parallel before it is destroyed")
+    @DisplayName("removeAll with a reason ends every speaker in parallel before it is destroyed")
     fun removeAllClearsInParallelThenDestroys() {
         runBlocking<Unit> {
             val rig = RegistryRig(onClear = { { delay(300) } })
@@ -673,7 +673,7 @@ class ClearSpeakerTest {
             rig.alive("b", "192.168.50.42")
 
             val t0 = System.nanoTime()
-            rig.registry.removeAll(clearSpeakers = true)
+            rig.registry.removeAll(EndReason.BRIDGE_OFF)
             val ms = (System.nanoTime() - t0) / 1_000_000
 
             assertTrue(ms < 600, "took $ms ms, so the clears ran one after the other")
@@ -696,7 +696,7 @@ class ClearSpeakerTest {
             rig.alive("a", "192.168.50.41")
 
             val t0 = System.nanoTime()
-            rig.registry.removeAll(clearSpeakers = true)
+            rig.registry.removeAll(EndReason.BRIDGE_OFF)
             val ms = (System.nanoTime() - t0) / 1_000_000
 
             assertTrue(ms < 1500, "took $ms ms")
@@ -713,7 +713,7 @@ class ClearSpeakerTest {
             rig.alive("a", "192.168.50.41")
             rig.alive("b", "192.168.50.42")
 
-            rig.registry.removeAll(clearSpeakers = true)
+            rig.registry.removeAll(EndReason.BRIDGE_OFF)
 
             for (u in listOf("a", "b")) {
                 assertEquals(1, rig.speaker(u).clearCalls.get(), u)
