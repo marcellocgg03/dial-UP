@@ -165,7 +165,10 @@ class ManualSpeakers(dataDir: File, private val warn: (String) -> Unit = {}) {
         return isPrivateLanAddress(parsed)
     }
 
-    /** Saves the name the card shows now (a group name, or the own name after an ungroup); False when [udn] is not saved or the name is the same. */
+    /**
+     * Saves the name the card shows now (a group name, or its own after an ungroup). False when [udn] is not saved
+     * or the name is the same.
+     */
     suspend fun refreshName(udn: String, name: String): Boolean = store.change { items ->
         val e = items[udn]
         if (e == null || e.name == name) false else { items[udn] = e.copy(name = name); true }
@@ -254,7 +257,10 @@ class PinnedSpeakers(dataDir: File, private val warn: (String) -> Unit = {}) {
         return accepted
     }
 
-    /** Saves the name the card shows now (a group name, or the own name after an ungroup); False when [udn] is not pinned or the name is the same. */
+    /**
+     * Saves the name the card shows now (a group name, or its own after an ungroup). False when [udn] is not pinned
+     * or the name is the same.
+     */
     suspend fun refreshName(udn: String, name: String): Boolean = store.change { items ->
         val e = items[udn]
         if (e == null || e.name == name) false else { items[udn] = e.copy(name = name); true }

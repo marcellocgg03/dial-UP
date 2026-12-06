@@ -179,6 +179,7 @@ class ManualSpeakersTest {
         assertTrue(w.lines.any { it.contains("Could not save") }, w.lines.toString())
         assertEquals(1, s.entries.value.size)
     }
+
     @Test
     @DisplayName("ManualLiveness: a reply keeps it online, two misses in a row mean offline, a reply brings it back")
     fun livenessCountsMissedProbes() {
