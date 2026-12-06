@@ -165,6 +165,12 @@ class ManualSpeakers(dataDir: File, private val warn: (String) -> Unit = {}) {
         return isPrivateLanAddress(parsed)
     }
 
+    /** Saves the name the card shows now (a group name, or the own name after an ungroup); False when [udn] is not saved or the name is the same. */
+    suspend fun refreshName(udn: String, name: String): Boolean = store.change { items ->
+        val e = items[udn]
+        if (e == null || e.name == name) false else { items[udn] = e.copy(name = name); true }
+    }
+
     /** Forgets [udn] and writes the file. False when it was not saved. */
     suspend fun remove(udn: String): Boolean = store.change { it.remove(udn) != null }
 }
@@ -246,6 +252,12 @@ class PinnedSpeakers(dataDir: File, private val warn: (String) -> Unit = {}) {
         }
         if (!accepted) warn("Not pinning '${entry.udn}': $MAX_PINNED speakers are pinned already")
         return accepted
+    }
+
+    /** Saves the name the card shows now (a group name, or the own name after an ungroup); False when [udn] is not pinned or the name is the same. */
+    suspend fun refreshName(udn: String, name: String): Boolean = store.change { items ->
+        val e = items[udn]
+        if (e == null || e.name == name) false else { items[udn] = e.copy(name = name); true }
     }
 
     /** Unpins [udn] and writes the file. False when it was not pinned. */
