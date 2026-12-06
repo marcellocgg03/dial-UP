@@ -197,6 +197,24 @@ class AppModel private constructor(context: Context) {
     /** The speakers added by address; the store lives with the process, so the list is right while the bridge is off too. */
     val manual: StateFlow<List<ManualSpeaker>> = SpeakerStores.of(context).manual.entries
 
+    init {
+        // A saved or pinned card is drawn greyed with its saved name while the bridge is off, so the saved name follows the
+        // name the live card shows (a Sonos group name, or the speaker's own name after an ungroup).
+        scope.launch {
+            speakers.collect { live ->
+                val stores = SpeakerStores.of(appContext)
+                for (s in live) {
+                    try {
+                        stores.manual.refreshName(s.udn, s.name)
+                        stores.pinned.refreshName(s.udn, s.name)
+                    } catch (e: Exception) {
+                        e.rethrowIfCancellation()
+                    }
+                }
+            }
+        }
+    }
+
     /**
      * Delete on the card (or the Hidden row) of a renderer saved by address (only [dev.dialup.app.model.deleteOffered]
      * cards have the item). Through the running bridge when there is one (it also takes the renderer out of the cast menus);

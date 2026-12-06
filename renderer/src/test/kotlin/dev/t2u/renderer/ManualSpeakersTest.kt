@@ -34,6 +34,17 @@ class ManualSpeakersTest {
         ManualSpeaker(ip, udn, "Name $n", "http://$ip:1400/xml/device_description.xml")
 
     @Test
+    @DisplayName("refreshName changes only the name of a saved speaker, and says false for the same name or an unknown speaker")
+    fun refreshNameChangesOnlyTheName() = runBlocking {
+        val s = store(tempDir())
+        s.add(speaker(1))
+        assertTrue(s.refreshName("uuid:1", "Living room + 1"))
+        assertEquals(speaker(1).copy(name = "Living room + 1"), s.entries.value.single())
+        assertFalse(s.refreshName("uuid:1", "Living room + 1"))
+        assertFalse(s.refreshName("uuid:9", "x"))
+    }
+
+    @Test
     @DisplayName("a missing manual.json loads empty without a warning")
     fun missingFileIsEmptyAndSilent() {
         val w = Warnings()
@@ -168,6 +179,7 @@ class ManualSpeakersTest {
         assertTrue(w.lines.any { it.contains("Could not save") }, w.lines.toString())
         assertEquals(1, s.entries.value.size)
     }
+
     @Test
     @DisplayName("ManualLiveness: a reply keeps it online, two misses in a row mean offline, a reply brings it back")
     fun livenessCountsMissedProbes() {
