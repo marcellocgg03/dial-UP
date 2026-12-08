@@ -11,6 +11,10 @@
 - **A cast that YouTube lost no longer stays on the card.** After YouTube's server renewed the connection, the phone could be left out while DialUP still showed the cast. If the phone does not return, a paused or stopped cast now ends after about 10 minutes and the speaker is emptied; a playing one keeps playing until it stops.
 - **A stream that gets no audio now tries the next way of fetching it.** When ffmpeg produced nothing for 20 seconds, the speaker got an error at once and the other ways were skipped.
 
+### Added
+
+- **The log records what DialUP used of the processor**, with its busiest threads, every 30 seconds while the bridge runs, and where in the code they are when the use is high.
+
 ## 1.3.3
 
 ### Fixed
