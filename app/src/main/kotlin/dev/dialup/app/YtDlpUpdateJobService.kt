@@ -95,7 +95,7 @@ class YtDlpUpdateJobService : JobService() {
         val casting = cast?.castCount?.value?.casting ?: 0
         // the switch stays on while an Update now holds the bridge stopped: the marker keeps the daily job from running over it
         val wanted = startWanted(settings.data.value.bridgeEnabled, MaintenanceMarker.isActive(this))
-        val action = ytdlpJobAction(wanted && settings.data.value.ytdlpAutoUpdate, serviceUp, casting)
+        val action = ytdlpJobAction(wanted && settings.data.value.ytdlpMayAutoUpdate, serviceUp, casting)
         val log = ServiceHub.service?.evidence ?: offlineEvidence(filesDir)
         log.event("ytdlp-job", mapOf("action" to action.wire))
         when (action) {

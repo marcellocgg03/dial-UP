@@ -53,7 +53,7 @@ also one rolling **nightly** pre-release, a signed build of `main` that is repla
 app and the next stable release installs over it.
 
 - **First launch:** the yt-dlp inside the app is old and YouTube refuses its streams, so a new install asks once whether to update it.
-  Choose *Update* to get the newest yt-dlp now; *Not now* installs nothing and *Update now* in Settings does it later.
+  Choose *Update* to get the newest yt-dlp now; *Not now* installs nothing and turns the daily update off; *Update now* in Settings does it later.
 - **Updates:** DialUP shows a card and a notification when a newer version is on the Releases page. It never installs anything
   by itself. Choose Stable or Nightly under Settings, App updates. yt-dlp updates itself once a day while the switch is on, never during a cast.
 

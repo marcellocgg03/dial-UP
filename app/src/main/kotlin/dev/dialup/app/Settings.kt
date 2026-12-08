@@ -92,7 +92,10 @@ data class AppSettingsData(
     val cacheMb: Int? = null,
     val outputFormat: String? = null,
     val ytdlpChannel: String? = null,
-)
+) {
+    /** The one rule for an update nobody asked for: the daily switch is on and the first-launch question has been answered. */
+    val ytdlpMayAutoUpdate: Boolean get() = ytdlpAutoUpdate && ytdlpConsentAsked
+}
 
 /**
  * What [parseSettings] found: the usable [data], the keys this version does not know ([extras], kept on write) and the
