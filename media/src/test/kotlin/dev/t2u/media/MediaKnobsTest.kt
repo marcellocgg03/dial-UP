@@ -58,14 +58,14 @@ class MediaKnobsTest {
     }
 
     @Test
-    @DisplayName("urlInputArgs and fileInputArgs carry -loglevel followed by the level they are given, error by default")
+    @DisplayName("feedInputArgs and fileInputArgs carry -loglevel followed by the level they are given, error by default")
     fun inputArgsCarryTheLogLevel() {
         fun levelOf(args: List<String>): String = args[args.indexOf("-loglevel") + 1]
-        assertEquals("error", levelOf(urlInputArgs(info(), 0)))
+        assertEquals("error", levelOf(feedInputArgs("http://127.0.0.1/feed/x", 0)))
         assertEquals("error", levelOf(fileInputArgs("/tmp/x.source", 0)))
-        assertEquals("debug", levelOf(urlInputArgs(info(), 30, "debug")))
+        assertEquals("debug", levelOf(feedInputArgs("http://127.0.0.1/feed/x", 30, "debug")))
         assertEquals("warning", levelOf(fileInputArgs("/tmp/x.source", 30, "warning")))
-        assertEquals(1, urlInputArgs(info(), 0, "info").count { it == "-loglevel" })
+        assertEquals(1, feedInputArgs("http://127.0.0.1/feed/x", 0, "info").count { it == "-loglevel" })
     }
 
     @Test
@@ -82,7 +82,7 @@ class MediaKnobsTest {
 
             override fun invalidate(videoId: String) {}
         }
-        val server = MediaServer("127.0.0.1", 0, launcher, {}, null, resolver, mp3Bitrate = "256k", ffmpegLogLevel = "debug")
+        val server = MediaServer("127.0.0.1", 0, launcher, {}, null, resolver, upstream = TestHttpFetcher(), mp3Bitrate = "256k", ffmpegLogLevel = "debug")
         server.start()
         try {
             val path = server.registerVideo(VideoEntry(VID, "mp3"))

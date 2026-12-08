@@ -128,7 +128,7 @@ class MediaServerDownloadRungTest {
     ): MediaServer =
         MediaServer(
             "127.0.0.1", 0, launcher, { seen.add(it) }, File(dir, "pipe"), resolver,
-            files = files, prepareTimeoutMs = prepareTimeoutMs, ffmpegUrlPolicy = FfmpegUrlPolicy.ANY_HTTP,
+            upstream = TestHttpFetcher(), files = files, prepareTimeoutMs = prepareTimeoutMs,
         ).also {
             it.start()
             servers.add(it)
@@ -179,7 +179,7 @@ class MediaServerDownloadRungTest {
             val saved = File(dir, "out.$format").also { it.writeBytes(r.body) }
             assertEquals(if (format == "adts") "aac" else "mp3", probe(saved, "stream=codec_name"))
             assertEquals(1, downloader.calls.get(), "$format: the download ran once")
-            assertEquals(1, resolver.invalidations.get(), "$format: only the second attempt drops the cached resolve")
+            assertEquals(3, resolver.invalidations.get(), "$format: the relay on each 403, and the second attempt")
         }
     }
 
@@ -239,7 +239,7 @@ class MediaServerDownloadRungTest {
         val path = ms.registerVideo(VideoEntry("ooooooooooo", "mp3"))
         val r = RawHttp.request(ms.resolvedPort(), "GET", path)
         assertEquals(502, r.status, "reported: $seen")
-        assertEquals(2, launcher.starts.get(), "YouTube URL and a fresh extraction only")
+        assertEquals(2, launcher.starts.get(), "the feed and a fresh extraction only")
     }
 
     // ----- the time bound on prepare ------------------------------------------------------------------------

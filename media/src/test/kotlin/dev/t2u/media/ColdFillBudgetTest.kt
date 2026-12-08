@@ -136,7 +136,7 @@ class ColdFillBudgetTest {
     private fun serve(launcher: PipeLauncher, resolver: VideoResolver, budgetMs: Long, files: FileBuilder? = null): MediaServer =
         MediaServer(
             "127.0.0.1", 0, launcher, { seen.add(it) }, File(dir, "buffer"), resolver,
-            PipeRangeConfig(coldFillTimeoutMs = budgetMs), files = files,
+            PipeRangeConfig(coldFillTimeoutMs = budgetMs), TestHttpFetcher(), files = files,
         ).also {
             it.start()
             server = it

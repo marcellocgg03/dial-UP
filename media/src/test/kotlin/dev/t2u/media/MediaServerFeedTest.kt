@@ -9,9 +9,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
 import java.io.IOException
-import java.net.HttpURLConnection
 import java.net.InetSocketAddress
-import java.net.URI
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
@@ -51,19 +49,6 @@ class MediaServerFeedTest {
 
         override fun invalidate(videoId: String) {
             invalidations.incrementAndGet()
-        }
-    }
-
-    /** A real HTTP fetch, standing in for the OkHttp fetcher of the app. */
-    private class HttpFetcher : UpstreamFetcher {
-        override suspend fun fetch(request: UpstreamRequest): UpstreamResponse {
-            val c = URI(request.url).toURL().openConnection() as HttpURLConnection
-            c.requestMethod = request.method
-            request.headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
-            val status = c.responseCode
-            val headers = c.headerFields.filterKeys { it != null }.mapKeys { it.key.lowercase() }.mapValues { it.value.first() }
-            val body = if (request.method == "HEAD" || status >= 400) null else c.inputStream
-            return UpstreamResponse(status, headers, body) { runCatching { c.disconnect() } }
         }
     }
 
@@ -160,7 +145,7 @@ class MediaServerFeedTest {
         pipeRanges: PipeRangeConfig = PipeRangeConfig(enabled = false),
     ): MediaServer = MediaServer(
         "127.0.0.1", 0, launcher, { seen.add(it) }, File(dir, "buffer"), resolver,
-        pipeRanges, upstream = HttpFetcher(), ffmpegUrlPolicy = FfmpegUrlPolicy.ANY_HTTP,
+        pipeRanges, upstream = TestHttpFetcher(),
         feedRefreshMarginMs = 5_000, feedCutMarginMs = 3_000,
     ).also {
         it.start()
@@ -271,7 +256,7 @@ class MediaServerFeedTest {
         assertEquals(502, RawHttp.request(ms.resolvedPort(), "GET", path, version = "HTTP/1.0").status, "buffered; reported: $seen")
         assertEquals(502, RawHttp.request(ms.resolvedPort(), "GET", path).status, "live; reported: $seen")
         val feeds = launcher.starts.mapNotNull(::feedPathOf)
-        assertEquals(2, feeds.size, "each request tried the feed attempt first: ${launcher.starts}")
+        assertEquals(4, feeds.size, "each request tried both feed attempts: ${launcher.starts}")
         feeds.forEach { assertEquals(404, feedStatusUntil(ms, it, 404), "$it was left behind") }
     }
 }

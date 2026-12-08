@@ -146,7 +146,7 @@ class ProcessOwnershipTest {
             inStart.countDown()
             release.await(10, TimeUnit.SECONDS)
         }
-        val server = MediaServer("127.0.0.1", 0, launcher, { }, File(dir, "buffer"), resolver, PipeRangeConfig(enabled = true))
+        val server = MediaServer("127.0.0.1", 0, launcher, { }, File(dir, "buffer"), resolver, PipeRangeConfig(enabled = true), TestHttpFetcher())
         server.start()
         val stopper = Thread { server.stop() }
         try {

@@ -8,24 +8,19 @@
         <error line="502" column="141" source="standard:max-line-length" />
     </file>
     <file name="src/main/kotlin/dev/t2u/media/MediaServer.kt">
-        <error line="118" column="141" source="standard:max-line-length" />
-        <error line="167" column="32" source="standard:wrapping" />
-        <error line="167" column="36" source="standard:wrapping" />
-        <error line="170" column="9" source="standard:wrapping" />
+        <error line="116" column="141" source="standard:max-line-length" />
+        <error line="165" column="32" source="standard:wrapping" />
+        <error line="165" column="36" source="standard:wrapping" />
+        <error line="168" column="9" source="standard:wrapping" />
     </file>
     <file name="src/main/kotlin/dev/t2u/media/ResolveStats.kt">
         <error line="1" column="1" source="standard:filename" />
     </file>
-    <file name="src/test/kotlin/dev/t2u/media/FfmpegUrlPolicyTest.kt">
-        <error line="20" column="12" source="standard:multiline-loop" />
-        <error line="26" column="12" source="standard:multiline-loop" />
-    </file>
     <file name="src/test/kotlin/dev/t2u/media/MediaServerFeedTest.kt">
-        <error line="279" column="1" source="standard:no-consecutive-blank-lines" />
+        <error line="264" column="1" source="standard:no-consecutive-blank-lines" />
     </file>
     <file name="src/test/kotlin/dev/t2u/media/MediaServerLadderTest.kt">
         <error line="3" column="1" source="standard:import-ordering" />
-        <error line="609" column="1" source="standard:no-consecutive-blank-lines" />
     </file>
     <file name="src/test/kotlin/dev/t2u/media/YtDlpUpdaterTest.kt">
         <error line="5" column="1" source="standard:import-ordering" />
