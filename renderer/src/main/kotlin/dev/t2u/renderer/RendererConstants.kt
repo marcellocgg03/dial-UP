@@ -125,3 +125,6 @@ internal const val PREFETCH_FAILURES_KEPT = 50
 internal val RESET_STATUSES = setOf(PlayerStatus.PLAYING, PlayerStatus.PAUSED, PlayerStatus.LOADING)
 
 internal val HTTP_URL = Regex("^https?:", RegexOption.IGNORE_CASE)
+
+/** The most one poll adds to the not-playing count: far above the poll interval and a slow read, far below any idle time. */
+internal const val NOT_PLAYING_MAX_STEP_MS = 60_000L

@@ -351,8 +351,10 @@ class Renderer(
         }
     }
 
-    /** When the speaker was first read as not playing while a cast is held (epoch ms of [RendererDeps.clock]); null while it plays. */
-    @Volatile private var notPlayingSince: Long? = null
+    /** How long the speaker has read as not playing while a cast is held, and when it was last read so; null while it plays. */
+    private class NotPlaying(val heldMs: Long, val readAt: Long)
+
+    @Volatile private var notPlaying: NotPlaying? = null
 
     /** The last state the speaker named in a poll, so [checkNotPlaying] logs only changes. */
     @Volatile private var lastSpeakerState: String? = null
@@ -368,26 +370,28 @@ class Renderer(
             lastSpeakerState = speakerState
         }
         if (speakerState == "PLAYING" || (status != PlayerStatus.PLAYING && status != PlayerStatus.PAUSED)) {
-            if (notPlayingSince != null) note("info", "the not-playing count is reset: speaker $speakerState, status $status")
-            notPlayingSince = null
+            if (notPlaying != null) note("info", "the not-playing count is reset: speaker $speakerState, status $status")
+            notPlaying = null
             return
         }
         val now = deps.clock()
-        val since = notPlayingSince ?: now.also {
-            notPlayingSince = it
-            note("info", "the not-playing count starts: speaker $speakerState, status $status")
-        }
+        val last = notPlaying
+        if (last == null) note("info", "the not-playing count starts: speaker $speakerState, status $status")
+        // a gap with no reads (the phone slept, the clock stepped) says nothing about the speaker: one read adds at most a step
+        val held = if (last == null) 0L else last.heldMs + (now - last.readAt).coerceIn(0L, NOT_PLAYING_MAX_STEP_MS)
+        notPlaying = NotPlaying(held, now)
         val ms = try {
             deps.idleDisconnectMs()
         } catch (e: Exception) {
             e.rethrowIfCancellation()
             0L
         }
-        if (ms <= 0L || now - since < ms) return
-        notPlayingSince = null
+        if (ms <= 0L || held < ms) return
+        notPlaying = null
         note("info", "the speaker has not played for ${ms / 60_000} min (it reads $speakerState): ending the cast")
         synchronized(idleLock) { idleWatch?.cancel(); idleWatch = null }
-        endIdleCast(ms)
+        // this runs inside the poll, which ending the cast cancels: the end needs a coroutine of its own
+        scope.launch { endIdleCast(ms) }
     }
 
     /** Set while an idle end runs, so the pause watch and [checkNotPlaying] firing together end the cast once. */
@@ -1778,7 +1782,7 @@ class Renderer(
         alive = { !destroyed },
         tick = { poll() },
         onError = { e -> note("debug", "Poll failed: ${speakerFailureText(e)}") },
-        onStart = { notPlayingSince = null },
+        onStart = { notPlaying = null },
     )
 
     /** A lost connection pauses polling until the address is restored; playback state remains available for re-sync. */
