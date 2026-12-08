@@ -507,6 +507,22 @@ class BridgeManualTest {
     }
 
     @Test
+    @DisplayName("Refresh sets up a saved speaker again without waiting for the next probe round")
+    fun refreshSetsUpASavedSpeakerAgain() = h.run<Unit> {
+        savedDeafSpeaker()
+        val second = blindBridge(manual = ManualSpeakers(h.dataDir).load(), manualDescriptionUrl = fakeDescription)
+        second.start()
+        h.awaitUntil("the saved speaker online", timeoutMs = 3_000) { second.speakers.value.singleOrNull()?.online == true }
+        val requestsBefore = h.fakeRenderer.descriptionRequests.get()
+
+        assertTrue(second.rediscover("ui"))
+
+        // far below the 60 s between rounds
+        h.awaitUntil("asked again", timeoutMs = 3_000) { h.fakeRenderer.descriptionRequests.get() > requestsBefore }
+        h.awaitUntil("online again", timeoutMs = 3_000) { second.speakers.value.singleOrNull()?.online == true }
+    }
+
+    @Test
     @DisplayName("a saved deaf speaker stays online across probe rounds")
     fun aSavedDeafSpeakerStaysOnlineAcrossProbeRounds() = h.run<Unit> {
         savedDeafSpeaker()
