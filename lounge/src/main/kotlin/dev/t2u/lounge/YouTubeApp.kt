@@ -8,16 +8,23 @@ package dev.t2u.lounge
 // ones. A few names are also matched in Playlist, SessionSendQueue, Session, BindParams and LoungeLog.
 
 import dev.t2u.upnp.EventSink
+import dev.t2u.upnp.NoEvents
 import dev.t2u.upnp.rethrowIfCancellation
 import dev.t2u.upnp.safeEvent
-import dev.t2u.upnp.NoEvents
+import java.net.URLDecoder
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -31,10 +38,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import okhttp3.OkHttpClient
-import java.net.URLDecoder
-import java.util.UUID
-import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.atomic.AtomicBoolean
 
 private val SAFE_PID = Regex("^[A-Za-z0-9-]{1,64}$")
 
@@ -46,6 +49,15 @@ private val SAFE_PID = Regex("^[A-Za-z0-9-]{1,64}$")
  */
 private val LAUNCH_PAIRING_CODE = Regex("^[A-Za-z0-9_-]{6,40}$")
 private const val VOLUME_SEND_KEY = "onVolumeChanged"
+
+/** [YouTubeApp.endCast] kind for a cast whose sender is lost. */
+private const val SENDER_LOST = "senderLost"
+
+/** Messages only a sender causes; one of them shows that a sender is bound to the session. */
+private val SENDER_COMMANDS = setOf(
+    "setPlaylist", "updatePlaylist", "next", "previous", "pause", "stopVideo", "play", "seekTo", "getVolume", "setVolume",
+    "setAutoplayMode",
+)
 
 /** The `disconnectBehavior` of a sender whose user disconnected to play on the phone; it comes without a `ui` flag. */
 private const val DISCONNECTED_TO_PLAY_ON_PHONE = "MDX_SESSION_DISCONNECT_BEHAVIOR_DISCONNECTED_BY_USER_PLAY_ON_PHONE"
@@ -114,6 +126,13 @@ class YouTubeApp(
 
     private val connected = CopyOnWriteArrayList<Sender>()
     private val implicitlyDisconnected = CopyOnWriteArrayList<Sender>()
+
+    /** Connected senders that a re-bind did not list and that have not been heard of since. */
+    private val unconfirmed: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /** Runs while a cast is paused or stopped and every sender of it is lost, see [watchLostSenders]. */
+    private var lostWatch: Job? = null
+    private val lostLock = Any()
 
     @Volatile
     private var autoplayOnConnect: AutoplayMode = AutoplayMode.ENABLED
@@ -383,31 +402,17 @@ class YouTubeApp(
     /**
      * Ends the cast from the receiver's side: tells the sender the screen is gone, drops the senders and resets the player,
      * which also clears the speaker when the clear-when-cast-ends setting is on. The reset policy is not consulted: no sender of
-     * this receiver is served any more. With no sender left only two ends do anything, an idle disconnect of a paused player and
-     * a playback failure of a stopped one: each resets the player, with nobody to tell. [kind] names the evidence event.
+     * this receiver is served any more. With no sender left, see [endUnattended].
+     * [kind] names the evidence event.
      */
     suspend fun endCast(reason: String, kind: String = "castEnded") {
         switchLock.withLock {
             val session = activeSession
             if (state != AppState.RUNNING || session == null) return
+            if (kind == SENDER_LOST && connected.isNotEmpty()) return
             if (connected.isEmpty()) {
                 note(kind, "reason" to reason, "senders" to 0)
-                // A cast that outlived its phone (the sender vanished and the default policy kept it playing) can sit paused, or be
-                // stopped by a failure, with nobody to tell. The idle limit or the failure still ends it, or the player keeps the
-                // cast and the speaker counts as casting for good.
-                val idlePaused = kind == "idleDisconnect" && player.status == PlayerStatus.PAUSED
-                val failedStopped = kind == "playbackFailed" && player.status == PlayerStatus.STOPPED
-                if (idlePaused || failedStopped) {
-                    implicitlyDisconnected.clear()
-                    lastNav = null
-                    try {
-                        loads.dropPending()
-                        player.reset()
-                    } catch (e: Exception) {
-                        e.rethrowIfCancellation()
-                        problem("reset", e)
-                    }
-                }
+                endUnattended(kind)
                 return
             }
             val dropped = connected.toList()
@@ -425,6 +430,32 @@ class YouTubeApp(
                 problem("reset", e)
             }
             for (sender in dropped) safely { onSenderDisconnect(sender, false) }
+        }
+    }
+
+    /**
+     * A cast that outlived its phone (the sender vanished and the default policy kept it playing) can sit paused or stopped
+     * with nobody to tell. The idle limit, a playback failure or the lost-sender watch still ends it, or the player keeps the
+     * cast and the speaker counts as casting for good.
+     */
+    private suspend fun endUnattended(kind: String) {
+        val paused = player.status == PlayerStatus.PAUSED
+        val stopped = player.status == PlayerStatus.STOPPED
+        val applies = when (kind) {
+            SENDER_LOST -> paused || stopped
+            "idleDisconnect" -> paused
+            "playbackFailed" -> stopped
+            else -> false
+        }
+        if (!applies) return
+        implicitlyDisconnected.clear()
+        lastNav = null
+        try {
+            loads.dropPending()
+            player.reset(abandoned = kind == SENDER_LOST)
+        } catch (e: Exception) {
+            e.rethrowIfCancellation()
+            problem("reset", e)
         }
     }
 
@@ -497,6 +528,7 @@ class YouTubeApp(
         val payload = message.payload as? JsonObject
         val isActive = session === activeSession
         val client = session.client
+        if (isActive && message.name in SENDER_COMMANDS) unconfirmed.clear()
         val replies = when (message.name) {
             "getNowPlaying", "loungeStatus" -> handleStatusMessage(message.name, aid, payload, session, isActive)
             "setPlaylist", "updatePlaylist" -> handlePlaylistRequest(message.name, aid, payload, session, isActive, client)
@@ -643,13 +675,58 @@ class YouTubeApp(
             out.add(if (nav != null) navMessage(aid, nav) else OutgoingMessage.onHasPreviousNextChanged(aid, null))
             out.add(OutgoingMessage.onAutoplayModeChanged(aid, nav?.autoplayMode))
         }
-        // not on the status of a fresh bind session (after a 410 refresh): the phone may not be bound to it yet, and a live
-        // cast would be dropped as an implicit disconnect; the next status from the stream reconciles
-        if (devices != null && session === activeSession && !session.deliveringInitStatus) {
+        if (devices != null && session === activeSession) {
             val listedIds = remoteControls(devices).mapNotNull { it.text("id") }.toSet()
-            dropSendersNotListed(listedIds, session, aid)
+            // The status of a fresh bind session (after a 410 refresh) may not list a sender that is about to bind to it,
+            // so such a sender is given time instead of being dropped.
+            if (session.deliveringInitStatus) {
+                awaitUnlistedSenders(listedIds, session, aid)
+            } else {
+                unconfirmed.clear()
+                dropSendersNotListed(listedIds, session, aid)
+            }
         }
         return out
+    }
+
+    private fun awaitUnlistedSenders(listedIds: Set<String>, session: Session, aid: Int) {
+        val missing = connected.map { it.id }.filter { it !in listedIds }
+        unconfirmed.clear()
+        if (missing.isEmpty()) return
+        unconfirmed.addAll(missing)
+        note("senderAwaited", "client" to session.client.displayName, "count" to missing.size)
+        scope.launch {
+            delay(options.lostSenderGraceMs)
+            messageLock.withLock {
+                if (session !== activeSession) return@withLock
+                for (sender in connected.filter { it.id in unconfirmed }) {
+                    note("senderNotBack", "client" to session.client.displayName, "name" to sender.name)
+                    handleSenderDisconnected(sender, session, true, aid)
+                }
+                unconfirmed.clear()
+            }
+        }
+    }
+
+    /**
+     * A cast that lost every sender without a goodbye keeps playing, but once it is paused or stopped nobody is expected to
+     * take it up again: after the grace time it is ended and the speaker emptied. Called on every change of the sender list or
+     * of the player's [status].
+     */
+    private fun watchLostSenders(status: PlayerStatus) = synchronized(lostLock) {
+        val lostAndIdle = state == AppState.RUNNING && connected.isEmpty() && implicitlyDisconnected.isNotEmpty() &&
+            (status == PlayerStatus.PAUSED || status == PlayerStatus.STOPPED)
+        if (!lostAndIdle) {
+            lostWatch?.cancel()
+            lostWatch = null
+        } else if (lostWatch?.isActive != true) {
+            lostWatch = scope.launch {
+                delay(options.lostSenderGraceMs)
+                // the reset reports a new status, which cancels the watch: let go of it first so it does not cancel this run
+                synchronized(lostLock) { lostWatch = null }
+                endCast("the sender did not come back", SENDER_LOST)
+            }
+        }
     }
 
     /** The `devices` list of a loungeStatus, or null (after a note) when it is not a JSON array. */
@@ -789,6 +866,7 @@ class YouTubeApp(
             note("senderConnected", "client" to session.client.displayName, "app" to sender.app, "name" to sender.name)
             implicitlyDisconnected.removeAll { it.id == sender.id }
             connected.add(sender)
+            watchLostSenders(player.status)
             setAutoplayModeBySenderCapabilities(aid)
             enforceMutePolicy(aid)
             val nav = player.getNavInfo()
@@ -829,6 +907,7 @@ class YouTubeApp(
         } else if (player.autoplayMode == AutoplayMode.UNSUPPORTED) {
             setAutoplayModeBySenderCapabilities(aid)
         }
+        watchLostSenders(player.status)
         if (connected.isNotEmpty()) enforceMutePolicy(aid)
         safely { onSenderDisconnect(sender, implicit) }
         return emptyList()
@@ -837,6 +916,7 @@ class YouTubeApp(
     // ---- player state to the sender
 
     private fun handlePlayerStateEvent(event: PlayerStateEvent) {
+        watchLostSenders(event.current.status)
         val session = activeSession ?: return
         if (connected.isEmpty()) {
             note("stateIgnored", "reason" to "no connected sender")
