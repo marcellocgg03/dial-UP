@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **"Not now" on the yt-dlp question now means no download.** The daily update stayed on, so yt-dlp was downloaded about 30 seconds after the bridge started, also before the question was answered. *Not now* now turns the daily update off, and no automatic update runs before an answer. Tested with JVM tests; not tried on a phone.
+
 ## 1.3.3
 
 ### Fixed

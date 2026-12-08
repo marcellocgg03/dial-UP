@@ -282,7 +282,7 @@ class CastFeature : SpikeFeature, CastCountSource, NetworkStateSource {
             // found on the updater's first load, not here: this runs on the service's main thread and the lookup reads the disk
             record = LazyYtDlpRecordStore { YtDlpRecords.of(host.context) },
             wallMs = { System.currentTimeMillis() },
-            autoEnabled = { appSettings.data.value.ytdlpAutoUpdate },
+            autoEnabled = { appSettings.data.value.ytdlpMayAutoUpdate },
         )
         updater = u
         updaterJob = host.scope.launch { u.run() }
