@@ -91,8 +91,8 @@ data class RendererListing(val live: List<SpeakerUi>, val saved: List<SpeakerUi>
  * The one rule behind the Renderers list (author's request of 2026-11-01: with the Bridge enable switch off, no auto-discovered
  * renderer is listed, only the ones saved by address, greyed). The running bridge's list ([live]) is shown only when the switch
  * is on and the service and the bridge are both up, and then [saved] is not drawn (the bridge's list already merges it). In every
- * other case [live] is empty and [saved] are the greyed saved cards ([savedSpeakerCards]: hidden UDNs are skipped, user [names]
- * applied), so Hide and Restore are unchanged and a saved renderer that is also discovered shows once. The note is null while
+ * other case [live] is empty and [saved] are the greyed saved cards ([savedSpeakerCards]: hidden UDNs are skipped, saved
+ * names as they are), so Hide and Restore are unchanged and a saved renderer that is also discovered shows once. The note is null while
  * live cards are shown, while [waitingForWifi] and while the switch is off; otherwise "looking" (the spinner). [switchOn] is the
  * switch as the bridge sees it: on and the battery exemption held. The DIAL targets go with the bridge stop (Bridge.stop,
  * registry.removeAll), not with this rule.
@@ -105,7 +105,6 @@ fun rendererListing(
     live: List<SpeakerUi>,
     saved: List<ManualSpeaker>,
     hidden: Set<String>,
-    names: Map<String, String>,
     pinned: List<PinnedSpeaker> = emptyList(),
 ): RendererListing {
     val showLive = !savedManualVisible(switchOn, serviceUp, bridgeUp)
@@ -117,9 +116,9 @@ fun rendererListing(
         emptyList()
     } else {
         // the greyed cards of the speakers saved by address, then of the pinned ones that are not
-        val savedCards = savedSpeakerCards(saved, hidden, names)
+        val savedCards = savedSpeakerCards(saved, hidden)
         val known = savedCards.mapTo(HashSet()) { it.udn }
-        val pinnedCards = pinned.filter { it.udn !in hidden && it.udn !in known }.map { pinnedSpeakerCard(it, names) }
+        val pinnedCards = pinned.filter { it.udn !in hidden && it.udn !in known }.map { pinnedSpeakerCard(it) }
         (savedCards + pinnedCards).pinnedFirst()
     }
     val note = when {

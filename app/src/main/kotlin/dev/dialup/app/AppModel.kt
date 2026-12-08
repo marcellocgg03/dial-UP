@@ -19,6 +19,7 @@ import dev.t2u.renderer.ManualSpeaker
 import dev.t2u.renderer.PinnedSpeaker
 import dev.t2u.renderer.SpeakerAction
 import dev.t2u.renderer.SpeakerUi
+import dev.t2u.renderer.offlineName
 import dev.t2u.renderer.parseManualIp
 import dev.t2u.renderer.perform
 import dev.t2u.upnp.rethrowIfCancellation
@@ -249,6 +250,12 @@ class AppModel private constructor(context: Context) {
         if (bridge == null || !bridge.rename(udn, name)) {
             val store = SpeakerStores.of(appContext).names
             if (name == null) store.remove(udn) else store.set(udn, name)
+        }
+        // a running speaker's saved name follows its card (see init); one that is not running takes the new name here
+        if (name != null && speakers.value.none { it.udn == udn && it.online }) {
+            val shown = offlineName(settings.data.value.namePrefix, name) ?: return@launchReporting
+            SpeakerStores.of(appContext).manual.refreshName(udn, shown)
+            SpeakerStores.of(appContext).pinned.refreshName(udn, shown)
         }
     }
 

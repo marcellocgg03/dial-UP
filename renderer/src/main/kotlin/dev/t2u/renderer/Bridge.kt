@@ -347,9 +347,8 @@ class Bridge(net: BridgeNetwork, private val deps: BridgeDeps) {
         val speaker = reg.renderers().firstOrNull { it.udn == udn }
         if (speaker == null) {
             val entry = deps.manual?.entries?.value?.firstOrNull { it.udn == udn } ?: return false
-            val shown = deps.names?.get(udn) ?: entry.name
-            if (!store.add(HiddenSpeaker(udn, shown, entry.ip))) return false
-            emit("hidden", "udn" to udn, "name" to shown)
+            if (!store.add(HiddenSpeaker(udn, entry.name, entry.ip))) return false
+            emit("hidden", "udn" to udn, "name" to entry.name)
             return true
         }
         if (!store.add(HiddenSpeaker(udn, speaker.name ?: udn, speaker.address))) return false
@@ -903,13 +902,12 @@ class Bridge(net: BridgeNetwork, private val deps: BridgeDeps) {
         }
         val saved = deps.manual?.entries ?: return running.distinctUntilChanged()
         val hidden = deps.hidden?.entries ?: flowOf(emptyList())
-        val names = deps.names?.entries ?: flowOf(emptyMap())
-        return combine(running, saved, hidden, names, sonos.members) { live, entries, hiddenEntries, namesMap, grouped ->
+        return combine(running, saved, hidden, sonos.members) { live, entries, hiddenEntries, grouped ->
             val savedUdns = entries.mapTo(HashSet()) { it.udn }
             val liveUdns = live.mapTo(HashSet()) { it.udn }
             val hiddenUdns = hiddenEntries.mapTo(HashSet()) { it.udn }
             live.map { if (it.udn in savedUdns) it.copy(manual = true) else it } +
-                savedSpeakerCards(entries.filter { it.udn !in liveUdns }, hiddenUdns + grouped, namesMap)
+                savedSpeakerCards(entries.filter { it.udn !in liveUdns }, hiddenUdns + grouped)
         }.distinctUntilChanged()
     }
 
