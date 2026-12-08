@@ -160,6 +160,27 @@ class SettingsPresenterTest {
     ): SettingsPresenter = SettingsPresenter(backgroundScope, settings, bridge).also { runCurrent() }
 
     @Test
+    fun `no automatic yt-dlp update runs before the first-launch question is answered`() = runTest {
+        val settings = FakeSettingsPort()
+        assertTrue(settings.data.value.ytdlpAutoUpdate)
+        assertFalse(settings.data.value.ytdlpMayAutoUpdate)
+
+        presenter(settings).answerYtdlpConsent(true)
+        runCurrent()
+        assertTrue(settings.data.value.ytdlpMayAutoUpdate)
+    }
+
+    @Test
+    fun `Not now turns the daily yt-dlp update off`() = runTest {
+        val settings = FakeSettingsPort()
+        presenter(settings).answerYtdlpConsent(false)
+        runCurrent()
+        assertTrue(settings.data.value.ytdlpConsentAsked)
+        assertFalse(settings.data.value.ytdlpAutoUpdate)
+        assertFalse(settings.data.value.ytdlpMayAutoUpdate)
+    }
+
+    @Test
     fun `phone-only switch writes the dial access mode`() = runTest {
         val settings = FakeSettingsPort()
         val p = presenter(settings)

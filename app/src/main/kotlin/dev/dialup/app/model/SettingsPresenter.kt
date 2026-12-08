@@ -270,11 +270,11 @@ class SettingsPresenter(
 
     /**
      * The answer to the first-launch question whether yt-dlp may be updated (the copy inside the app is old, so the first cast fails
-     * until it is). Either answer is remembered so it is asked once. Yes installs the newest yt-dlp now; No installs nothing. Neither
-     * touches the daily update switch: on by default, off in an F-Droid build until it is turned on in Settings.
+     * until it is). Either answer is remembered so it is asked once. Yes installs the newest yt-dlp now and leaves the daily update
+     * switch as it is (on by default, off in an F-Droid build). No installs nothing and turns that switch off.
      */
     fun answerYtdlpConsent(accept: Boolean) {
-        settings.update { it.copy(ytdlpConsentAsked = true) }
+        settings.update { it.copy(ytdlpConsentAsked = true, ytdlpAutoUpdate = accept && it.ytdlpAutoUpdate) }
         if (accept) updateNow()
     }
 
