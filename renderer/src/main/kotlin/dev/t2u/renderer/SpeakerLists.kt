@@ -181,13 +181,14 @@ class ManualSpeakers(dataDir: File, private val warn: (String) -> Unit = {}) {
 /**
  * The greyed card of every saved renderer whose UDN is not in [hidden], in the saved order: idle, no track,
  * no navigation, not online, marked manual. A hidden saved renderer stays in manual.json but is not listed: a hidden one must
- * not come back as a greyed card, with the bridge on or off. A user name in [names] (by UDN) replaces the saved name on the card.
+ * not come back as a greyed card, with the bridge on or off. The card shows the saved name as it is: that is the name the live
+ * card showed last, or the one [offlineName] made at a rename made while the speaker was not running.
  */
-fun savedSpeakerCards(saved: List<ManualSpeaker>, hidden: Set<String>, names: Map<String, String> = emptyMap()): List<SpeakerUi> =
+fun savedSpeakerCards(saved: List<ManualSpeaker>, hidden: Set<String>): List<SpeakerUi> =
     saved.filter { it.udn !in hidden }.map { entry ->
         SpeakerUi(
             udn = entry.udn,
-            name = names[entry.udn] ?: entry.name,
+            name = entry.name,
             address = entry.ip,
             status = PlayerStatus.IDLE,
             track = null,
@@ -270,11 +271,18 @@ class PinnedSpeakers(dataDir: File, private val warn: (String) -> Unit = {}) {
     suspend fun remove(udn: String): Boolean = store.change { it.remove(udn) != null }
 }
 
+/**
+ * The name to save for a speaker renamed to [userName] while it is not running: [prefix] in front, as the live card would
+ * show it. Null for a name no speaker takes.
+ */
+fun offlineName(prefix: String, userName: String): String? =
+    cleanRendererName(userName)?.let { receiverName(nameTemplateFor(prefix), it, "", "") }
+
 /** An offline card for a pinned speaker that is not saved by address: shown, greyed, while the bridge's own list is not. */
-fun pinnedSpeakerCard(entry: PinnedSpeaker, names: Map<String, String> = emptyMap()): SpeakerUi =
+fun pinnedSpeakerCard(entry: PinnedSpeaker): SpeakerUi =
     SpeakerUi(
         udn = entry.udn,
-        name = names[entry.udn] ?: entry.name,
+        name = entry.name,
         address = entry.address,
         status = PlayerStatus.IDLE,
         track = null,

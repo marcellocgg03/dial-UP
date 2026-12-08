@@ -233,10 +233,10 @@ class ManualSpeakersTest {
     }
 
     @Test
-    @DisplayName("savedSpeakerCards shows a user name")
-    fun savedSpeakerCardsShowsAUserName() {
-        val saved = listOf(speaker(1), speaker(2))
-        val cards = savedSpeakerCards(saved, emptySet(), mapOf("uuid:2" to "Kitchen"))
-        assertEquals(listOf("Name 1", "Kitchen"), cards.map { it.name })
+    @DisplayName("a name saved at a rename carries the prefix, as the live card would")
+    fun anOfflineNameCarriesThePrefix() {
+        assertEquals("🔊 Kitchen", offlineName("🔊", " Kitchen "))
+        assertEquals("Kitchen", offlineName("", "Kitchen"))
+        assertEquals(null, offlineName("🔊", "  "))
     }
 }
