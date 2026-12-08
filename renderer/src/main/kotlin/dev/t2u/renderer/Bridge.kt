@@ -428,10 +428,10 @@ class Bridge(net: BridgeNetwork, private val deps: BridgeDeps) {
     }
 
     /**
-     * The Refresh button when nothing is cast to: forgets every listed renderer and then
-     * searches from scratch, as at the first discovery, so the list is rebuilt from what answers now. Removing a renderer ends
-     * its cast like a service stop does: playing speakers are stopped, and emptied when clear-when-cast-ends is on. Callers ask
-     * the author first while anything is cast to. Hidden renderers stay hidden. True when the search
+     * The Refresh button when nothing is cast to: forgets every listed renderer and then searches from scratch, as at the first
+     * discovery, so the list is rebuilt from what answers now, the saved manual speakers included. Removing a renderer ends its
+     * cast like a service stop does: playing speakers are stopped, and emptied when clear-when-cast-ends is on. Callers ask the
+     * author first while anything is cast to. Hidden renderers stay hidden. True when the search
      * was sent.
      */
     suspend fun rediscover(trigger: String): Boolean {
@@ -442,6 +442,8 @@ class Bridge(net: BridgeNetwork, private val deps: BridgeDeps) {
         if (networkDown || client == null || !client.isBound()) return searchNow(trigger)
         registry?.removeAll(EndReason.BRIDGE_OFF)
         val sent = searchNow(trigger)
+        // a speaker added by address may be out of the multicast search's reach: ask it directly, as at the start
+        registry?.let { manual.probeSavedSpeakers(client, it) }
         // a speaker whose setup failed is otherwise held back for minutes, and its search replies are ignored meanwhile
         if (sent) handlerScope.launch { registry?.retryFailedNow() }
         return sent
