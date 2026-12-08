@@ -176,6 +176,9 @@ abstract class Player {
      */
     open suspend fun doClear() {}
 
+    /** Instead of [doClear] when the cast is ended because its sender is lost. */
+    open suspend fun doAbandon() = doClear()
+
     /** Called by [stopVideo] after the stop. */
     open suspend fun doStopVideo() {}
 
@@ -358,13 +361,13 @@ abstract class Player {
      * [doClear] after the normal stop; a failing doClear never prevents the reset. Pass clear = false when
      * a new session starts playing at once (the YouTube / YouTube Music switch).
      */
-    suspend fun reset(aid: Int? = null, clear: Boolean = true) {
+    suspend fun reset(aid: Int? = null, clear: Boolean = true, abandoned: Boolean = false) {
         log("reset", "clear" to clear)
         queue.reset()
         stop(aid)
         if (clear) {
             try {
-                doClear()
+                if (abandoned) doAbandon() else doClear()
             } catch (e: Exception) {
                 e.rethrowIfCancellation()
                 log("clearFailed", "error" to (e::class.simpleName ?: e.javaClass.name))

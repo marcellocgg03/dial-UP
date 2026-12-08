@@ -1310,6 +1310,8 @@ class Renderer(
 
     override suspend fun doStopVideo() = end(EndReason.PLAYER_CLOSED)
 
+    override suspend fun doAbandon() = end(EndReason.SENDER_LOST)
+
     /**
      * The one way a cast on this speaker is stopped or ended; [EndReason] holds the rule for each trigger. When the reason
      * does not clear, the speaker keeps its track and the card keeps showing it ([EndReason.PLAYER_CLOSED] is the one that
@@ -1325,7 +1327,7 @@ class Renderer(
         val clear = reason.alwaysClears || clearOnCastEndNow()
         note("info", "end: ${reason.name.lowercase()}, ${if (clear) "clear the speaker" else "the speaker keeps its track"}")
         when (reason) {
-            EndReason.CAST_ENDED, EndReason.PLAYER_CLOSED -> Unit
+            EndReason.CAST_ENDED, EndReason.SENDER_LOST, EndReason.PLAYER_CLOSED -> Unit
             EndReason.CARD_STOP -> stop()
             EndReason.GROUP_BROKE -> {
                 if (!casting) return

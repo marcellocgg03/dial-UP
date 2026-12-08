@@ -12,6 +12,9 @@ enum class EndReason(val alwaysClears: Boolean) {
     /** The cast ended for the sender: a disconnect, the idle limit or a playback failure. The player has already stopped. */
     CAST_ENDED(false),
 
+    /** The sender vanished and did not come back, and the cast was not playing. */
+    SENDER_LOST(true),
+
     /** The sender closed its player. The card is emptied; the speaker was stopped and keeps its track, whatever the setting. */
     PLAYER_CLOSED(false),
 

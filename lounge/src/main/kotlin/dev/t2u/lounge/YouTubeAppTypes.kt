@@ -11,6 +11,11 @@ data class AppOptions(
     val dataStore: DataStore?,
     val mutePolicy: MutePolicy = MutePolicy.AUTO,
     val resetPlayerOnDisconnect: ResetPlayerOnDisconnectPolicy = ResetPlayerOnDisconnectPolicy.ALL_EXPLICITLY_DISCONNECTED,
+    /**
+     * The time a lost sender has to come back: after a re-bind that does not list it, and again, once no sender is left, before
+     * a cast that is paused or stopped is ended.
+     */
+    val lostSenderGraceMs: Long = 5 * 60_000L,
 )
 
 /** The app could not start; the cause carries the detail. */
