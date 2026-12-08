@@ -9,6 +9,7 @@
 - **"Not now" on the yt-dlp question now means no download.** The daily update stayed on, so yt-dlp was downloaded about 30 seconds after the bridge started, also before the question was answered. *Not now* now turns the daily update off, and no automatic update runs before an answer. Tested with JVM tests; not tried on a phone.
 - **A greyed speaker card shows the same name the live card did.** A renamed speaker lost the prefix on its greyed card, and a renamed group leader showed its own name instead of the group name. Tested with JVM tests; not tried on a phone.
 - **A cast that YouTube lost no longer stays on the card.** After YouTube's server renewed the connection, the phone could be left out while DialUP still showed the cast. If the phone does not return, a paused or stopped cast now ends after about 10 minutes and the speaker is emptied; a playing one keeps playing until it stops.
+- **A stream that gets no audio now tries the next way of fetching it.** When ffmpeg produced nothing for 20 seconds, the speaker got an error at once and the other ways were skipped.
 
 ## 1.3.3
 

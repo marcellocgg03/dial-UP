@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
 import java.io.InputStream
+import java.io.InterruptedIOException
 import java.io.OutputStream
 import java.net.Socket
 import java.util.concurrent.CountDownLatch
@@ -121,6 +122,50 @@ class SilentFfmpegStopTest {
     private fun assertKilledAndFreed(ms: MediaServer, what: String) {
         awaitTrue("$what: ffmpeg was not destroyed") { proc!!.destroyed.get() }
         awaitTrue("$what: the permit is still held") { ms.ffmpegInUse() == 0 }
+    }
+
+    /** Android's process: once killed, the read in progress throws rather than returning the end of the stream. */
+    private class AndroidKilledProcess : Process() {
+        override fun getOutputStream(): OutputStream = OutputStream.nullOutputStream()
+
+        override fun getInputStream(): InputStream = object : InputStream() {
+            override fun read(): Int = throw UnsupportedOperationException()
+
+            override fun read(b: ByteArray, off: Int, len: Int): Int =
+                throw InterruptedIOException("read interrupted by close() on another thread")
+        }
+
+        override fun getErrorStream(): InputStream = InputStream.nullInputStream()
+
+        override fun waitFor(): Int = 143
+
+        override fun exitValue(): Int = 143
+
+        override fun destroy() = Unit
+    }
+
+    @Test
+    fun aKillBeforeTheFirstByteIsAFailedAttemptNotAServerError() {
+        val launcher = object : PipeLauncher {
+            override fun start(args: List<String>): Process = AndroidKilledProcess()
+        }
+        val ms = MediaServer("127.0.0.1", 0, launcher, {}, File(dir, "buffer")).also {
+            it.start()
+            server = it
+        }
+        val path = ms.register(StreamEntry(StreamSource.PipeSource(listOf("-i", "x", "-vn")), "adts", "audio/aac", "unit"))
+        val s = Socket("127.0.0.1", ms.resolvedPort()).also {
+            client = it
+            it.soTimeout = 10_000
+        }
+        s.getOutputStream().apply {
+            write(RawHttp.requestBytes("GET", path, "HTTP/1.1", emptyMap()))
+            flush()
+        }
+
+        val status = s.getInputStream().bufferedReader().readLine()
+
+        assertTrue(" 502 " in status, status)
     }
 
     @Test
