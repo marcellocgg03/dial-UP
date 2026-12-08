@@ -173,10 +173,9 @@ class SpeakersPresenterTest {
         live: List<SpeakerUi> = listOf(discovered, savedLive),
         savedList: List<ManualSpeaker> = allSaved,
         hidden: Set<String> = setOf("H"),
-        names: Map<String, String> = emptyMap(),
         waiting: Boolean = false,
         pinned: List<PinnedSpeaker> = emptyList(),
-    ) = rendererListing(switchOn, serviceUp, bridgeUp, waiting, live, savedList, hidden, names, pinned)
+    ) = rendererListing(switchOn, serviceUp, bridgeUp, waiting, live, savedList, hidden, pinned)
 
     @Test
     fun `switch off with the old service and bridge still up lists only the saved greyed cards`() {
@@ -204,10 +203,10 @@ class SpeakersPresenterTest {
     }
 
     @Test
-    fun `a hidden saved renderer stays out and a user name shows on the greyed card`() {
-        val l = listing(switchOn = false, serviceUp = false, bridgeUp = false, savedList = listOf(saved("M"), saved("H")), names = mapOf("M" to "Kitchen"))
+    fun `a hidden saved renderer stays out and the greyed card shows the saved name`() {
+        val l = listing(switchOn = false, serviceUp = false, bridgeUp = false, savedList = listOf(saved("M"), saved("H")))
         assertEquals(listOf("M"), l.saved.map { it.udn })
-        assertEquals("Kitchen", l.saved.single().name)
+        assertEquals(saved("M").name, l.saved.single().name)
     }
 
     @Test
@@ -309,12 +308,6 @@ class SpeakersPresenterTest {
     fun `a hidden speaker is not listed even when it is still pinned`() {
         val l = listing(switchOn = false, serviceUp = false, bridgeUp = false, live = emptyList(), pinned = listOf(pin("H")))
         assertTrue(l.saved.none { it.udn == "H" })
-    }
-
-    @Test
-    fun `a pinned speaker uses the name the author gave it`() {
-        val l = listing(switchOn = false, serviceUp = false, bridgeUp = false, live = emptyList(), pinned = listOf(pin("P")), names = mapOf("P" to "Den"))
-        assertEquals("Den", l.saved.first { it.udn == "P" }.name)
     }
 
     @Test
