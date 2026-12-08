@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **A greyed speaker card shows the same name the live card did.** A renamed speaker lost the prefix on its greyed card, and a renamed group leader showed its own name instead of the group name. Tested with JVM tests; not tried on a phone.
+
 ## 1.3.3
 
 ### Fixed

@@ -110,7 +110,6 @@ internal fun rememberSpeakersUiState(model: AppModel): SpeakersUiState {
         live = speakers,
         saved = manual,
         hidden = hidden.mapTo(HashSet()) { it.udn },
-        names = names,
         pinned = pinnedList,
     )
     // the spinner shows while the bridge is inside a multicast search window (Bridge.searching) and, at the start, until
