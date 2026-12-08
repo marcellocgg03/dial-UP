@@ -143,7 +143,7 @@ class MediaServerCharacterizationTest {
         }
 
     private fun serveVideoPipe(launcher: PipeLauncher?, resolver: VideoResolver?, config: PipeRangeConfig = PipeRangeConfig(), stallMs: Long = STALL_TIMEOUT_MS): MediaServer =
-        MediaServer("127.0.0.1", 0, launcher, { seen.add(it) }, File(dir, "buffer"), resolver, config, pipeStallTimeoutMs = stallMs).also {
+        MediaServer("127.0.0.1", 0, launcher, { seen.add(it) }, File(dir, "buffer"), resolver, config, TestHttpFetcher(), pipeStallTimeoutMs = stallMs).also {
             it.start()
             server = it
         }
@@ -442,7 +442,7 @@ class MediaServerCharacterizationTest {
         assertEquals(502, rep.status)
         assertEquals("chunked", rep.pipeMode)
         val note = rep.note.orEmpty()
-        assertTrue(note.startsWith("YouTube URL: yt-dlp failed: "), note)
+        assertTrue(note.startsWith("the feed: yt-dlp failed: "), note)
         assertTrue(" | a fresh extraction: yt-dlp failed: " in note, note)
         assertTrue("SECRET" !in note && "sig=" !in note, note)
         assertEquals(2, resolver.resolves.get())
@@ -558,7 +558,7 @@ class MediaServerCharacterizationTest {
         val ms = serveVideoPipe(launcher, resolver)
         val r = RawHttp.request(ms.resolvedPort(), "GET", registerAdts(ms), mapOf("Range" to "bytes=100-"))
         assertEquals(502, r.status)
-        assertEquals("YouTube URL: no url | a fresh extraction: no url", awaitReport().note)
+        assertEquals("the feed: no url | a fresh extraction: no url", awaitReport().note)
         assertEquals(4, resolver.resolves.get(), "two attempts in the fill, two in the live path")
         assertEquals(0, launcher.starts.size)
     }
@@ -645,7 +645,7 @@ class MediaServerCharacterizationTest {
         assertEquals(502, r.status)
         val rep = awaitReport()
         assertEquals("buffered", rep.pipeMode)
-        assertEquals("YouTube URL: no url | a fresh extraction: no url", rep.note)
+        assertEquals("the feed: no url | a fresh extraction: no url", rep.note)
         assertEquals(emptyList(), File(dir, "buffer").list().orEmpty().filter { it.startsWith("pipe-") }, "the temp file is deleted")
     }
 

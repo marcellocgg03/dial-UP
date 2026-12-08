@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **The audio converter no longer connects to YouTube without checking the server's certificate.** When the app's own relay failed, ffmpeg fetched the stream address itself, and the bundled ffmpeg does not check certificates. All network reads now go through the relay, with a fresh lookup as the second try and the yt-dlp download as the last. YouTube live streams, never tested, may not play. Tested with JVM tests; not tried on a phone.
+
 ## 1.3.3
 
 ### Fixed
