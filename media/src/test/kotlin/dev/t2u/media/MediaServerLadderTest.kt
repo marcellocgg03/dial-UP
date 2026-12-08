@@ -586,7 +586,6 @@ class MediaServerLadderTest {
         assertTrue(a.body.contentEquals(b.body), "run 1 ${a.body.size} bytes, run 2 ${b.body.size} bytes")
     }
 
-
     // ------------------------------------------------------------------------ plan 02-16 Task 2: bounds and cleanup
 
     @Test

@@ -65,7 +65,6 @@ class MediaServer(
     private val prepareTimeoutMs: Long = 120_000,
     mp3Bitrate: String = MP3_BITRATE,
     ffmpegLogLevel: String = "error",
-    /** Which resolved URLs ffmpeg may read; the default is the direct proxy's googlevideo rule. */
     /** The most ffmpeg processes the server runs at once for GETs. */
     maxConcurrentFfmpeg: Int = MAX_CONCURRENT_FFMPEG,
     /** The most ffmpeg processes the server runs at once for one stream token. */
