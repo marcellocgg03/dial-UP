@@ -197,7 +197,7 @@ class CutInputTest {
 
     private fun serveReal(resolver: VideoResolver): MediaServer = MediaServer(
         "127.0.0.1", 0, JvmPipeLauncher(ToolPaths.ffmpeg), { seen.add(it) }, File(dir, "buffer"), resolver,
-        PipeRangeConfig(enabled = true, coldFillTimeoutMs = 30_000), ffmpegUrlPolicy = FfmpegUrlPolicy.ANY_HTTP,
+        PipeRangeConfig(enabled = true, coldFillTimeoutMs = 30_000), upstream = TestHttpFetcher(),
     ).also {
         it.start()
         server = it
@@ -207,7 +207,7 @@ class CutInputTest {
         launcher: PipeLauncher,
         resolver: VideoResolver? = IdResolver(),
         config: PipeRangeConfig = PipeRangeConfig(enabled = true),
-    ): MediaServer = MediaServer("127.0.0.1", 0, launcher, { seen.add(it) }, File(dir, "buffer"), resolver, config).also {
+    ): MediaServer = MediaServer("127.0.0.1", 0, launcher, { seen.add(it) }, File(dir, "buffer"), resolver, config, TestHttpFetcher()).also {
         it.start()
         server = it
     }
@@ -363,8 +363,10 @@ class CutInputTest {
     @DisplayName("a live run that finds every part slot taken has no -xerror")
     fun aLiveRunWithNoFreePartSlotHasNoXerror() {
         val aStopped = AtomicBoolean()
-        val launcher = ScriptedLauncher { args ->
-            if (args.any { "id=aaaaaaaaaaa" in it }) {
+        // ffmpeg's input is a feed token, so the two runs are told apart by their order: A starts first
+        val first = AtomicBoolean(true)
+        val launcher = ScriptedLauncher { _ ->
+            if (first.getAndSet(false)) {
                 FakeProcess(stdout = EndlessStream { aStopped.get() }, onDestroy = { aStopped.set(true) })
             } else {
                 FakeProcess(stdout = ByteArrayInputStream(payload(3000)))
@@ -384,8 +386,8 @@ class CutInputTest {
             assertEquals(2000, input.readNBytes(2000).size) // A is streaming and holds the only part slot
             assertEquals(200, get(ms, pathB).status, "reported: $seen")
         }
-        val a = launcher.starts.single { args -> args.any { "id=aaaaaaaaaaa" in it } }
-        val b = launcher.starts.single { args -> args.any { "id=bbbbbbbbbbb" in it } }
+        assertEquals(2, launcher.starts.size, "${launcher.starts}")
+        val (a, b) = launcher.starts.toList()
         assertTrue(a.stopsOnError(), "A got the part slot: $a")
         assertFalse(b.stopsOnError(), "B's cache write was refused before the start: $b")
     }
@@ -393,15 +395,17 @@ class CutInputTest {
     @Test
     @DisplayName("starts that fail leave no part slot and no part file behind")
     fun failedStartsLeaveNoPartSlotOrFile() {
-        val launcher = ScriptedLauncher { args ->
-            if (args.any { "id=aaaaaaaaaaa" in it }) throw IOException("Cannot run program \"/nowhere/ffmpeg\": error=2")
+        val failing = AtomicBoolean(true)
+        val launcher = ScriptedLauncher { _ ->
+            if (failing.get()) throw IOException("Cannot run program \"/nowhere/ffmpeg\": error=2")
             FakeProcess(stdout = ByteArrayInputStream(payload(3000)))
         }
         val ms = serveFake(launcher, config = PipeRangeConfig(enabled = true, maxConcurrentParts = 1))
         assertEquals(502, get(ms, ms.registerVideo(VideoEntry("aaaaaaaaaaa", "adts"))).status, "reported: $seen")
         assertEquals(emptyList(), cacheFiles().filter { it.endsWith(".part") })
+        failing.set(false)
         assertEquals(200, get(ms, ms.registerVideo(VideoEntry("bbbbbbbbbbb", "adts"))).status, "reported: $seen")
-        val b = launcher.starts.single { args -> args.any { "id=bbbbbbbbbbb" in it } }
+        val b = launcher.starts.last()
         assertTrue(b.stopsOnError(), "B gets the only part slot: $b")
     }
 }
