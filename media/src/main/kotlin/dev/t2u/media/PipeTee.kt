@@ -131,7 +131,8 @@ internal class PipeTee(
                 } catch (e: Throwable) {
                     e.rethrowIfCancellation()
                     // a write failure is the client hanging up; the finally below kills ffmpeg
-                    out.note = "client closed: ${e.javaClass.simpleName}"
+                    // a stall note stands: on Android the stall's kill also ends up here
+                    out.note = out.note ?: "client closed: ${e.javaClass.simpleName}"
                 } finally {
                     holder.tee?.abort()
                     killAndWait(proc)
@@ -209,12 +210,22 @@ internal class PipeTee(
                 proc.destroyForcibly()
             }
             try {
-                killOnCancel(proc) { withContext(Dispatchers.IO) { stdout.read(buf) } }
+                killOnCancel(proc) { withContext(Dispatchers.IO) { readOrEnd(stdout, buf) } }
             } finally {
                 watchdog.cancel()
             }
         }
         return firstLen to watchdogNote
+    }
+
+    /**
+     * On Android a kill closes the process's streams, and a read in progress then throws instead of returning the end. Before
+     * the first byte that is a failed attempt like any other, so the next one runs.
+     */
+    private fun readOrEnd(stdout: InputStream, buf: ByteArray): Int = try {
+        stdout.read(buf)
+    } catch (_: IOException) {
+        -1
     }
 
     private suspend fun startFailure(proc: Process, watchdogNote: String?): String {
