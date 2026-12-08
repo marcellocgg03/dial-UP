@@ -18,7 +18,6 @@ import dev.t2u.lounge.PlayerStatus
 import dev.t2u.lounge.ReceiverFactory
 import dev.t2u.lounge.Sender
 import dev.t2u.lounge.Video
-import dev.t2u.media.FfmpegUrlPolicy
 import dev.t2u.media.JvmPipeLauncher
 import dev.t2u.media.MediaRequest
 import dev.t2u.media.MediaServer
@@ -165,7 +164,8 @@ class G4SonosMimicTest {
         }
 
         launcher = CountingLauncher(JvmPipeLauncher(ffmpeg))
-        server = MediaServer("127.0.0.1", 0, launcher, { seen.add(it) }, File(dir, "buffer"), resolver, pipeRanges, ffmpegUrlPolicy = FfmpegUrlPolicy.ANY_HTTP).also { it.start() }
+        // the speaker's requests only: ffmpeg also reads through this server's feed
+        server = MediaServer("127.0.0.1", 0, launcher, { if (it.label != "feed") seen.add(it) }, File(dir, "buffer"), resolver, pipeRanges, OkHttpUpstreamFetcher(okhttp3.OkHttpClient(), UpstreamPolicy { true })).also { it.start() }
 
         fake = FakeRenderer(neverPlay = true).also { it.start() } // the mimic decides when the speaker is PLAYING
         mimic = SonosMimic(fake, offsets = offsets, earlyWindowMs = earlyWindowMs)

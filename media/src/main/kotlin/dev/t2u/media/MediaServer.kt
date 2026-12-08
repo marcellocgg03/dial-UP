@@ -66,7 +66,6 @@ class MediaServer(
     mp3Bitrate: String = MP3_BITRATE,
     ffmpegLogLevel: String = "error",
     /** Which resolved URLs ffmpeg may read; the default is the direct proxy's googlevideo rule. */
-    ffmpegUrlPolicy: FfmpegUrlPolicy = FfmpegUrlPolicy.GOOGLEVIDEO,
     /** The most ffmpeg processes the server runs at once for GETs. */
     maxConcurrentFfmpeg: Int = MAX_CONCURRENT_FFMPEG,
     /** The most ffmpeg processes the server runs at once for one stream token. */
@@ -129,7 +128,7 @@ class MediaServer(
         if (pipeRanges.enabled && bufferDir != null) PipeRangeCache(File(bufferDir, "range-cache"), pipeRanges) else null
 
     private val pipes = PipeStreamer(
-        launcher, bufferDir, resolver, files, pipeRanges, rangeCache, feedRelay, feedTokens, ffmpegLogLevel, ffmpegUrlPolicy,
+        launcher, bufferDir, resolver, files, pipeRanges, rangeCache, feedRelay, feedTokens, ffmpegLogLevel,
         mp3Bitrate, pipeStallTimeoutMs, ffmpegSlots,
         feedUrl = ::feedUrl,
         serveFileFn = { call, entry, file, head, out, pipeMode -> serveFile(call, entry, file, head, out, pipeMode) },
