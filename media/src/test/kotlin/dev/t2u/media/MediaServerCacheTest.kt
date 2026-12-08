@@ -94,7 +94,7 @@ class MediaServerCacheTest {
             retryDelaysMs = listOf(10L, 10L),
             onEvent = { e -> events?.add(e) },
         )
-        return MediaServer("127.0.0.1", 0, launcher, { seen.add(it) }, File(dir, "pipe"), StubResolver(), files = builder).also {
+        return MediaServer("127.0.0.1", 0, launcher, { seen.add(it) }, File(dir, "pipe"), StubResolver(), upstream = TestHttpFetcher(), files = builder).also {
             it.start()
             servers.add(it)
         }

@@ -15,6 +15,7 @@ import java.net.Inet4Address
 import java.net.InetSocketAddress
 import java.net.NetworkInterface
 import java.net.Socket
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -69,19 +70,22 @@ class MediaServerLadderTest {
         override fun stderrTail(process: Process): String = inner.stderrTail(process)
     }
 
-    /** Plays the part of [CachingResolver]: the first URL is refused by the upstream, later ones are not. */
+    /** Plays the part of [CachingResolver]: an answer is kept until it is invalidated; [urls] numbers the extractions. */
     private class TestResolver(private val urls: (call: Int) -> String, private val delayMs: Long = 0) : VideoResolver {
         val resolves = AtomicInteger()
         val invalidations = AtomicInteger()
 
-        override suspend fun resolve(videoId: String): ResolvedInfo {
+        private val cached = ConcurrentHashMap<String, ResolvedInfo>()
+
+        override suspend fun resolve(videoId: String): ResolvedInfo = cached[videoId] ?: run {
             val n = resolves.getAndIncrement()
             if (delayMs > 0) delay(delayMs)
-            return ResolvedInfo(urls(n), "m4a", "audio/mp4", emptyMap(), "t", "a", "", "", 60.0, 0, "140")
+            ResolvedInfo(urls(n), "m4a", "audio/mp4", emptyMap(), "t", "a", "", "", 60.0, 0, "140").also { cached[videoId] = it }
         }
 
         override fun invalidate(videoId: String) {
             invalidations.incrementAndGet()
+            cached.remove(videoId)
         }
     }
 
@@ -158,7 +162,7 @@ class MediaServerLadderTest {
         pipeRanges: PipeRangeConfig = PipeRangeConfig(enabled = true),
         using: PipeLauncher = launcher,
     ): MediaServer =
-        MediaServer(host, 0, using, { seen.add(it) }, File(dir, "buffer"), resolver, pipeRanges, ffmpegUrlPolicy = FfmpegUrlPolicy.ANY_HTTP).also {
+        MediaServer(host, 0, using, { seen.add(it) }, File(dir, "buffer"), resolver, pipeRanges, TestHttpFetcher()).also {
             it.start()
             server = it
         }
@@ -213,14 +217,15 @@ class MediaServerLadderTest {
         val saved = File(dir, "out.mp3").also { it.writeBytes(r.body) }
         assertEquals("mp3", probe(saved, "stream=codec_name"))
         assertEquals(2, resolver.resolves.get())
-        assertEquals(1, resolver.invalidations.get(), "the second attempt must drop the cached entry first")
+        assertEquals(1, resolver.invalidations.get(), "the refused URL is dropped first")
     }
 
     @Test
     @DisplayName("a refused URL tells the entry it is recovering until the first byte is on its way")
     fun aRefusedUrlReportsRecoveringUntilTheFirstByte() {
         val events = CopyOnWriteArrayList<Boolean>()
-        val resolver = TestResolver({ n -> "$base/${if (n == 0) "forbidden" else "s"}.m4a" })
+        // both URLs of the first attempt are refused (the relay's own retry too), so the second attempt has to recover
+        val resolver = TestResolver({ n -> "$base/${if (n < 2) "forbidden" else "s"}.m4a" })
         val ms = serve(resolver)
         val path = ms.registerVideo(VideoEntry("rrrrrrrrrrr", "mp3", onRecovering = { events += it }))
         assertEquals(200, RawHttp.request(ms.resolvedPort(), "GET", path).status, "reported: $seen")
@@ -324,19 +329,20 @@ class MediaServerLadderTest {
     @Test
     @DisplayName("adts/mp3: a stream that cannot be read at all is a 502, not an empty 200")
     fun aStreamThatCannotBeReadAtAllIsA502NotAnEmpty200() {
-        // adapted: the yt-dlp download rung is Phase 3, so the two failed URL attempts end the ladder
+        // adapted: the yt-dlp download rung is Phase 3, so the two failed feed attempts end the ladder
         val resolver = TestResolver(forbiddenUrls())
         val ms = serve(resolver)
         val path = ms.registerVideo(VideoEntry("kkkkkkkkkkk", "mp3"))
         val r = get(ms, path)
         assertEquals(502, r.status)
         assertNull(r.header("Content-Type")?.takeIf { it.startsWith("audio/") })
-        assertEquals(2, resolver.resolves.get())
+        // each of the two attempts asks the relay, which extracts once more on a 403
+        assertEquals(4, resolver.resolves.get())
         assertEquals(0, launcher.inner.liveCount())
         val rep = awaitReport { it.uri == path }
         assertEquals(502, rep.status)
         val note = rep.note.orEmpty()
-        assertTrue(note.contains("YouTube URL") && note.contains("a fresh extraction"), "note: $note")
+        assertTrue(note.contains("the feed") && note.contains("a fresh extraction"), "note: $note")
         assertTrue(note.contains("403"), "note: $note")
         assertTrue(!note.contains("forbidden.m4a"), "the URL path must not reach the note: $note")
     }
@@ -491,44 +497,6 @@ class MediaServerLadderTest {
     }
 
     @Test
-    fun urlInputArgsMatchTheNodeArgumentList() {
-        val info = ResolvedInfo(
-            "https://rr1---sn-x.googlevideo.com/v?x=1", "m4a", "audio/mp4",
-            linkedMapOf("User-Agent" to "ua", "Accept" to "*/*"), "t", "a", "", "", 1.0, 0, null,
-        )
-        assertEquals(
-            listOf(
-                "-hide_banner", "-loglevel", "error", "-protocol_whitelist", "https,tls,tcp,crypto",
-                "-headers", "User-Agent: ua\r\nAccept: */*\r\n",
-                "-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "5", "-rw_timeout", "30000000",
-                "-ss", "30", "-i", "https://rr1---sn-x.googlevideo.com/v?x=1", "-vn",
-            ),
-            urlInputArgs(info, 30),
-        )
-        val bare = urlInputArgs(info.copy(headers = emptyMap()), 0)
-        assertEquals(
-            listOf(
-                "-hide_banner", "-loglevel", "error", "-protocol_whitelist", "https,tls,tcp,crypto",
-                "-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "5", "-rw_timeout", "30000000",
-                "-i", "https://rr1---sn-x.googlevideo.com/v?x=1", "-vn",
-            ),
-            bare,
-        )
-    }
-
-    // ------------------------------------------------------------------------ plan 02-16 (G4): Range on live pipes
-
-    /** One plain GET that runs to its clean end; returns the path, the body and leaves the cache warm. */
-    private fun warmUp(ms: MediaServer, id: String = "rrrrrrrrrrr", format: String = "adts", startAt: Int = 10): Pair<String, ByteArray> {
-        val path = ms.registerVideo(VideoEntry(id, format, startAt = startAt))
-        val first = get(ms, path)
-        assertEquals(200, first.status)
-        assertTrue(first.body.size > 100_000, "body ${first.body.size}")
-        awaitReport { it.uri == path && it.status == 200 && it.pipeMode == "chunked" }
-        return path to first.body
-    }
-
-    @Test
     @DisplayName("a Range request after a complete live GET is answered 206 from the bytes the speaker already received")
     fun aRangeRequestAfterACompleteLiveGetIsAnswered206FromTheBytesTheSpeakerAlreadyReceived() {
         val resolver = TestResolver(okUrls())
@@ -559,6 +527,18 @@ class MediaServerLadderTest {
         val rep = awaitReport { it.uri == path && it.status == 206 }
         assertEquals("cached-range", rep.pipeMode)
         assertEquals((total - 7227).toLong(), rep.bytes)
+    }
+
+    // ------------------------------------------------------------------------ plan 02-16 (G4): Range on live pipes
+
+    /** One plain GET that runs to its clean end; returns the path, the body and leaves the cache warm. */
+    private fun warmUp(ms: MediaServer, id: String = "rrrrrrrrrrr", format: String = "adts", startAt: Int = 10): Pair<String, ByteArray> {
+        val path = ms.registerVideo(VideoEntry(id, format, startAt = startAt))
+        val first = get(ms, path)
+        assertEquals(200, first.status)
+        assertTrue(first.body.size > 100_000, "body ${first.body.size}")
+        awaitReport { it.uri == path && it.status == 200 && it.pipeMode == "chunked" }
+        return path to first.body
     }
 
     @Test
@@ -605,7 +585,6 @@ class MediaServerLadderTest {
         assertTrue(a.body.size > 100_000)
         assertTrue(a.body.contentEquals(b.body), "run 1 ${a.body.size} bytes, run 2 ${b.body.size} bytes")
     }
-
 
     // ------------------------------------------------------------------------ plan 02-16 Task 2: bounds and cleanup
 
@@ -810,7 +789,7 @@ class MediaServerLadderTest {
         assertEquals(PipeRangeStats(0, 0), off.rangeCacheStats())
         off.stop()
 
-        val bare = MediaServer("127.0.0.1", 0, launcher, { seen.add(it) }, null, TestResolver(okUrls()), PipeRangeConfig(enabled = true), ffmpegUrlPolicy = FfmpegUrlPolicy.ANY_HTTP)
+        val bare = MediaServer("127.0.0.1", 0, launcher, { seen.add(it) }, null, TestResolver(okUrls()), PipeRangeConfig(enabled = true), TestHttpFetcher())
         bare.start()
         server = bare
         val bPath = bare.registerVideo(VideoEntry("bbbbbbbbbbb", "adts", startAt = 10))

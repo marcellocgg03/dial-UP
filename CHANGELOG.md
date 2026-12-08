@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- **The audio converter no longer connects to YouTube without checking the server's certificate.** When the app's own relay failed, ffmpeg fetched the stream address itself, and the bundled ffmpeg does not check certificates. All network reads now go through the relay, with a fresh lookup as the second try and the yt-dlp download as the last. YouTube live streams, never tested, may not play. Tested with JVM tests; not tried on a phone.
 - **"Not now" on the yt-dlp question now means no download.** The daily update stayed on, so yt-dlp was downloaded about 30 seconds after the bridge started, also before the question was answered. *Not now* now turns the daily update off, and no automatic update runs before an answer. Tested with JVM tests; not tried on a phone.
 
 ## 1.3.3

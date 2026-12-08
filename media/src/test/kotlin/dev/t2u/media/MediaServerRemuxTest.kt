@@ -111,7 +111,7 @@ class MediaServerRemuxTest {
             downloader = downloader,
             retryDelaysMs = retryDelaysMs,
         )
-        return MediaServer("127.0.0.1", 0, launcher, { seen.add(it) }, File(dir, "pipe"), resolver, files = builder).also {
+        return MediaServer("127.0.0.1", 0, launcher, { seen.add(it) }, File(dir, "pipe"), resolver, upstream = TestHttpFetcher(), files = builder).also {
             it.start()
             servers.add(it)
         }

@@ -59,11 +59,12 @@ internal class FeedRelay(
         return info.takeIf { expireMs - nowMs() > cutMarginMs }
     }
 
-    private suspend fun lookup(videoId: String): ResolvedInfo =
+    /** The URL the next request of [videoId] will use: the remembered one while it lasts, else the resolver's. */
+    suspend fun lookup(videoId: String): ResolvedInfo =
         (usable(videoId) ?: resolver.resolve(videoId)).also { remember(videoId, it) }
 
     /** A new lookup. [dropKnown] forgets the remembered URL first (a refused one); the background refresh keeps it until the new one lands. */
-    private suspend fun lookupFresh(videoId: String, dropKnown: Boolean = true): ResolvedInfo {
+    suspend fun lookupFresh(videoId: String, dropKnown: Boolean = true): ResolvedInfo {
         resolver.invalidate(videoId)
         if (dropKnown) synchronized(known) { known.remove(videoId) }
         return resolver.resolve(videoId).also { remember(videoId, it) }

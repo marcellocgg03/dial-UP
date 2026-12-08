@@ -29,7 +29,6 @@ internal class PipeStreamer(
     private val feedRelay: FeedRelay?,
     private val feedTokens: FeedTokens,
     private val ffmpegLogLevel: String,
-    private val ffmpegUrlPolicy: FfmpegUrlPolicy,
     private val mp3Bitrate: String,
     private val pipeStallTimeoutMs: Long,
     private val ffmpegSlots: FfmpegSlots,
@@ -51,43 +50,21 @@ internal class PipeStreamer(
 
     /**
      * The ladder of mediaServer.js `#pipe`: a [StreamSource.PipeSource] has one attempt. A [StreamSource.VideoPipe]
-     * first reads through this server's feed relay when one exists, then YouTube's URL and, when that fails, drops
-     * the cached resolve and reads a fresh extraction, and, when a [FileBuilder] is configured, finally lets yt-dlp
-     * download the track and feeds ffmpeg the local file. A source that is already downloaded (or downloading)
-     * goes first, so YouTube is not asked.
+     * reads through this server's feed relay and, when that fails, drops the cached resolve and reads a fresh extraction
+     * through it; when a [FileBuilder] is configured, yt-dlp finally downloads the track and ffmpeg reads the local file.
+     * A source that is already downloaded (or downloading) goes first, so YouTube is not asked. ffmpeg never fetches a
+     * YouTube URL itself: the bundled build does not check TLS certificates.
      */
     private fun attemptsFor(src: StreamSource): List<PipeAttempt>? = when (src) {
         is StreamSource.PipeSource -> listOf(PipeAttempt("stream", input = { src.inputArgs }))
-        is StreamSource.VideoPipe -> resolver?.let { r ->
+        is StreamSource.VideoPipe -> resolver?.let {
             val id = src.entry.videoId
             val startAt = src.entry.startAt
             val attempts = mutableListOf<PipeAttempt>()
-            if (feedRelay != null) {
-                // the tokens this request's input() made; the ladder, the cold fill and the buffered path each call release()
-                val made = CopyOnWriteArrayList<String>()
-                attempts += PipeAttempt(
-                    "the feed",
-                    input = {
-                        val token = feedTokens.register(id)
-                        made += token
-                        feedInputArgs(feedUrl(token), startAt, ffmpegLogLevel)
-                    },
-                    release = {
-                        made.forEach { feedTokens.release(it) }
-                        made.clear()
-                    },
-                )
+            feedRelay?.let { relay ->
+                attempts += feedAttempt("the feed", id, startAt) { relay.lookup(id) }
+                attempts += feedAttempt("a fresh extraction", id, startAt) { relay.lookupFresh(id) }
             }
-            attempts += listOf(
-                PipeAttempt("YouTube URL", input = { urlInputArgs(r.resolve(id), startAt, ffmpegLogLevel, ffmpegUrlPolicy) }),
-                PipeAttempt(
-                    "a fresh extraction",
-                    input = {
-                        r.invalidate(id)
-                        urlInputArgs(r.resolve(id), startAt, ffmpegLogLevel, ffmpegUrlPolicy)
-                    },
-                ),
-            )
             files?.let { f ->
                 attempts += PipeAttempt(
                     "the yt-dlp download",
@@ -101,6 +78,25 @@ internal class PipeStreamer(
             attempts
         }
         is StreamSource.FileSource, is StreamSource.DirectProxy -> null
+    }
+
+    /** [lookup] runs before ffmpeg starts: a failed one starts nothing and is reported in yt-dlp's words. */
+    private fun feedAttempt(label: String, id: String, startAt: Int, lookup: suspend () -> Unit): PipeAttempt {
+        // the tokens this request's input() made; the ladder, the cold fill and the buffered path each call release()
+        val made = CopyOnWriteArrayList<String>()
+        return PipeAttempt(
+            label,
+            input = {
+                lookup()
+                val token = feedTokens.register(id)
+                made += token
+                feedInputArgs(feedUrl(token), startAt, ffmpegLogLevel)
+            },
+            release = {
+                made.forEach { feedTokens.release(it) }
+                made.clear()
+            },
+        )
     }
 
     suspend fun serve(

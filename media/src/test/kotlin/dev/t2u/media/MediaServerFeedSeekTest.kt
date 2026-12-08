@@ -12,7 +12,6 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.InetSocketAddress
 import java.net.Socket
-import java.net.URI
 import java.nio.ByteBuffer
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
@@ -48,19 +47,6 @@ class MediaServerFeedSeekTest {
             ResolvedInfo(url, "m4a", "audio/mp4", emptyMap(), "t", "a", "", "", 35.0, 0, "140")
 
         override fun invalidate(videoId: String) = Unit
-    }
-
-    /** A real HTTP fetch, standing in for the OkHttp fetcher of the app. */
-    private class HttpFetcher : UpstreamFetcher {
-        override suspend fun fetch(request: UpstreamRequest): UpstreamResponse {
-            val c = URI(request.url).toURL().openConnection() as HttpURLConnection
-            c.requestMethod = request.method
-            request.headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
-            val status = c.responseCode
-            val headers = c.headerFields.filterKeys { it != null }.mapKeys { it.key.lowercase() }.mapValues { it.value.first() }
-            val body = if (request.method == "HEAD" || status >= 400) null else c.inputStream
-            return UpstreamResponse(status, headers, body) { runCatching { c.disconnect() } }
-        }
     }
 
     @BeforeEach
@@ -143,7 +129,7 @@ class MediaServerFeedSeekTest {
         assertTrue(target in 100_000..140_000, "the second fragment is about 114 KB in: $target")
         val ms = MediaServer(
             "127.0.0.1", 0, JvmPipeLauncher(ffmpeg), { seen.add(it) }, File(dir, "buffer"), FixedResolver("$base/s.m4a"),
-            PipeRangeConfig(enabled = false), upstream = HttpFetcher(), ffmpegUrlPolicy = FfmpegUrlPolicy.ANY_HTTP,
+            PipeRangeConfig(enabled = false), upstream = TestHttpFetcher(),
         ).also {
             it.start()
             server = it
