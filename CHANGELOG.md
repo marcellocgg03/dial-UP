@@ -6,6 +6,7 @@
 
 - **The audio converter no longer connects to YouTube without checking the server's certificate.** When the app's own relay failed, ffmpeg fetched the stream address itself, and the bundled ffmpeg does not check certificates. All network reads now go through the relay, with a fresh lookup as the second try and the yt-dlp download as the last. YouTube live streams, never tested, may not play. Tested with JVM tests; not tried on a phone.
 - **The idle limit now ends a cast whose speaker stopped playing.** The check added in 1.3.2 cancelled itself part way, so the speaker got no Stop and the app stayed half cast. Time with no reads from the speaker, such as while the phone slept, now counts for at most a minute. Tested with JVM tests that fail without the change; not tried on a phone.
+- **A cast that YouTube lost no longer stays on the card.** After YouTube's server renewed the connection, the phone could be left out while DialUP still showed the cast. If the phone does not return, a paused or stopped cast now ends after about 10 minutes and the speaker is emptied; a playing one keeps playing until it stops.
 
 ## 1.3.3
 

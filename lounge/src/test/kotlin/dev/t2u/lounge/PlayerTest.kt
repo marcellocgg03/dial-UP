@@ -106,6 +106,10 @@ class FakePlayer : Player() {
     /** When set, doClear throws this after recording the call. */
     var clearFailure: Throwable? = null
 
+    override suspend fun doAbandon() {
+        calls += "abandon"
+    }
+
     override suspend fun doClear() {
         calls += "clear"
         clearFailure?.let { throw it }

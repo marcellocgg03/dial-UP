@@ -33,6 +33,8 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+private const val LOST_GRACE_MS = 600L
+
 class YouTubeAppTest {
     private val fake = FakeLoungeServer()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -1321,6 +1323,81 @@ class YouTubeAppTest {
         assertEquals(AutoplayMode.UNSUPPORTED, player.autoplayMode, "Music has no atp")
         connect(id = "app-1")
         barrier("cl")
+    }
+
+    // ---- a sender that is lost
+
+    private fun lostOptions() = AppOptions("T2U test", "T2U", "Test", store, lostSenderGraceMs = LOST_GRACE_MS)
+
+    /** A playing cast whose session is re-bound, as after an HTTP 410; the fake's fresh session lists no sender. */
+    private suspend fun playingThenReBound(): YouTubeApp {
+        val a = startedApp(lostOptions())
+        connect()
+        castAndPlay("VID00000001")
+        assertTrue(a.refreshSessionNow("cl"))
+        assertEquals(listOf("dev-1"), a.connectedSenders.map { it.id }, "the sender is given time to come back")
+        return a
+    }
+
+    @Test
+    fun aSenderThatDoesNotComeBackAfterAReBindIsDroppedAndTheSpeakerPlaysOn() = run {
+        val a = playingThenReBound()
+
+        awaitUntil(what = "sender dropped") { a.connectedSenders.isEmpty() }
+        delay(LOST_GRACE_MS * 2)
+
+        assertEquals(listOf("dev-1" to true), disconnects.toList())
+        assertEquals(PlayerStatus.PLAYING, player.status)
+        assertTrue("abandon" !in player.calls, "${player.calls}")
+    }
+
+    @Test
+    fun aCastWithoutItsSenderIsEndedOncePaused() = run {
+        val a = playingThenReBound()
+        awaitUntil(what = "sender dropped") { a.connectedSenders.isEmpty() }
+
+        player.pause()
+
+        awaitUntil(what = "cast ended") { player.status == PlayerStatus.IDLE }
+        assertTrue("abandon" in player.calls, "${player.calls}")
+    }
+
+    @Test
+    fun aCastAlreadyPausedWhenTheSenderIsLostIsEnded() = run {
+        val a = startedApp(lostOptions())
+        connect()
+        castAndPlay("VID00000001")
+        player.pause()
+        assertTrue(a.refreshSessionNow("cl"))
+
+        awaitUntil(what = "cast ended") { player.status == PlayerStatus.IDLE }
+
+        assertTrue("abandon" in player.calls, "${player.calls}")
+    }
+
+    @Test
+    fun aSenderHeardFromAfterAReBindStays() = run {
+        val a = playingThenReBound()
+
+        rpc("cl", "pause")
+        awaitUntil(what = "paused") { player.status == PlayerStatus.PAUSED }
+        delay(LOST_GRACE_MS * 3)
+
+        assertEquals(listOf("dev-1"), a.connectedSenders.map { it.id })
+        assertEquals(PlayerStatus.PAUSED, player.status)
+    }
+
+    @Test
+    fun aSenderThatReturnsKeepsItsPausedCast() = run {
+        val a = playingThenReBound()
+        awaitUntil(what = "sender dropped") { a.connectedSenders.isEmpty() }
+        player.pause()
+
+        connect()
+        delay(LOST_GRACE_MS * 3)
+
+        assertEquals(PlayerStatus.PAUSED, player.status)
+        assertTrue("abandon" !in player.calls, "${player.calls}")
     }
 
     @Test
