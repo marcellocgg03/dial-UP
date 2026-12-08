@@ -70,6 +70,15 @@ class EndReasonTest {
     }
 
     @Test
+    @DisplayName("a cast ended for a lost sender empties the speaker and the card, even with the setting off")
+    fun lostSenderClears() = cast(clearSetting = false) { fake, h ->
+        h.renderer.reset(abandoned = true)
+
+        assertNull(h.renderer.nowPlaying)
+        assertEquals("", fake.state.currentUri)
+    }
+
+    @Test
     @DisplayName("closing the player empties the card and leaves the speaker's track, even with the setting on")
     fun playerClosedEmptiesTheCardOnly() = cast(clearSetting = true) { fake, h ->
         h.renderer.stopVideo()
