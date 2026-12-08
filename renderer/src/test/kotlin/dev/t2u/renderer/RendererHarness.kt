@@ -38,9 +38,13 @@ internal class HarnessReceiver : CastReceiver {
     /** When set, [endCast] records the call and then waits here, like a receiver that is slow to end the cast. */
     @Volatile var endGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
 
+    /** What ending the cast does to the player; nothing by default, like a receiver that found no session. */
+    @Volatile var onEndCast: suspend () -> Unit = {}
+
     override suspend fun endCast(reason: String) {
         endedCasts.add(reason)
         endGate?.await()
+        onEndCast()
     }
 
     override suspend fun start() {

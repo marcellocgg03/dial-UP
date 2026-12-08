@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **The idle limit now ends a cast whose speaker stopped playing.** The check added in 1.3.2 cancelled itself part way, so the speaker got no Stop and the app stayed half cast. Time with no reads from the speaker, such as while the phone slept, now counts for at most a minute. Tested with JVM tests that fail without the change; not tried on a phone.
+
 ## 1.3.3
 
 ### Fixed

@@ -16,6 +16,18 @@ import kotlin.test.assertTrue
 
 private const val A = "AAAAAAAAAAA"
 private const val THIRTY_MIN = 30 * 60_000L
+private const val THREE_MIN = 3 * 60_000L
+
+/** Moves the clock on in steps a poll can see: one read counts for at most a minute. */
+private suspend fun passTime(now: java.util.concurrent.atomic.AtomicLong, ms: Long) {
+    var left = ms
+    while (left > 0) {
+        val step = minOf(left, 60_000L)
+        now.addAndGet(step)
+        left -= step
+        kotlinx.coroutines.delay(200)
+    }
+}
 
 internal class IdleDisconnectTest {
     private fun withFake(block: suspend (FakeRenderer) -> Unit) {
@@ -145,24 +157,67 @@ internal class IdleDisconnectTest {
     }
 
     @Test
-    @DisplayName("a speaker that stops playing without a pause the cast saw is still ended after the idle time")
-    fun aSpeakerThatNeverPlaysAgainIsEnded() = withFake { fake ->
+    @DisplayName("the not-playing rule really ends the cast: the speaker gets Stop and the player is released")
+    fun theNotPlayingRuleCompletesItsOwnStop() = withFake { fake ->
         val g = Gate()
         val now = java.util.concurrent.atomic.AtomicLong(1_000_000L)
-        RendererHarness(fake, clock = now::get, pause = g::pause, idleDisconnectMs = { THIRTY_MIN }).use { h ->
+        RendererHarness(fake, clock = now::get, pause = g::pause, idleDisconnectMs = { THREE_MIN }).use { h ->
             val r = h.renderer
             r.init()
             assertTrue(r.play(Video(A), 0.0))
             waitUntil { fake.state.transport == "PLAYING" }
+            kotlinx.coroutines.delay(300) // a poll has seen it play, so the start timeout is over
+            // the receiver resets the player from inside the call, as the lounge does
+            h.receiver.onEndCast = { r.reset() }
+
+            fake.state.transport = "TRANSITIONING"
+            kotlinx.coroutines.delay(300)
+            passTime(now, THREE_MIN + 1)
+            waitUntil { fake.state.transport == "STOPPED" || fake.state.transport == "NO_MEDIA_PRESENT" }
+            waitUntil { r.status == dev.t2u.lounge.PlayerStatus.IDLE }
+        }
+    }
+
+    @Test
+    @DisplayName("one long gap between two reads does not end a cast")
+    fun aLongGapBetweenReadsIsNotIdleTime() = withFake { fake ->
+        val g = Gate()
+        val now = java.util.concurrent.atomic.AtomicLong(1_000_000L)
+        RendererHarness(fake, clock = now::get, pause = g::pause, idleDisconnectMs = { THREE_MIN }).use { h ->
+            val r = h.renderer
+            r.init()
+            assertTrue(r.play(Video(A), 0.0))
+            waitUntil { fake.state.transport == "PLAYING" }
+            kotlinx.coroutines.delay(300) // a poll has seen it play, so the start timeout is over
+
+            fake.state.transport = "TRANSITIONING"
+            kotlinx.coroutines.delay(300)
+            now.addAndGet(THIRTY_MIN) // the phone slept
+            kotlinx.coroutines.delay(500)
+            assertTrue(h.receiver.endedCasts.isEmpty(), "the sleep was counted as idle time")
+        }
+    }
+
+    @Test
+    @DisplayName("a speaker that stops playing without a pause the cast saw is still ended after the idle time")
+    fun aSpeakerThatNeverPlaysAgainIsEnded() = withFake { fake ->
+        val g = Gate()
+        val now = java.util.concurrent.atomic.AtomicLong(1_000_000L)
+        RendererHarness(fake, clock = now::get, pause = g::pause, idleDisconnectMs = { THREE_MIN }).use { h ->
+            val r = h.renderer
+            r.init()
+            assertTrue(r.play(Video(A), 0.0))
+            waitUntil { fake.state.transport == "PLAYING" }
+            kotlinx.coroutines.delay(300) // a poll has seen it play, so the start timeout is over
 
             // the speaker names a state that is not a pause, so the status stays PLAYING and no watch starts
             fake.state.transport = "TRANSITIONING"
             kotlinx.coroutines.delay(300)
             assertTrue(h.receiver.endedCasts.isEmpty(), "ended before the time was up")
 
-            now.addAndGet(THIRTY_MIN + 1)
+            passTime(now, THREE_MIN + 1)
             waitUntil { h.receiver.endedCasts.isNotEmpty() }
-            assertEquals(listOf("paused for 30 min"), h.receiver.endedCasts.toList())
+            assertEquals(listOf("paused for 3 min"), h.receiver.endedCasts.toList())
         }
     }
 
@@ -171,20 +226,21 @@ internal class IdleDisconnectTest {
     fun aSpeakerThatPlaysAgainIsNotEnded() = withFake { fake ->
         val g = Gate()
         val now = java.util.concurrent.atomic.AtomicLong(1_000_000L)
-        RendererHarness(fake, clock = now::get, pause = g::pause, idleDisconnectMs = { THIRTY_MIN }).use { h ->
+        RendererHarness(fake, clock = now::get, pause = g::pause, idleDisconnectMs = { THREE_MIN }).use { h ->
             val r = h.renderer
             r.init()
             assertTrue(r.play(Video(A), 0.0))
             waitUntil { fake.state.transport == "PLAYING" }
+            kotlinx.coroutines.delay(300) // a poll has seen it play, so the start timeout is over
 
             fake.state.transport = "TRANSITIONING"
             kotlinx.coroutines.delay(300)
-            now.addAndGet(THIRTY_MIN - 1_000)
+            passTime(now, THREE_MIN - 1_000)
             fake.state.transport = "PLAYING"
             kotlinx.coroutines.delay(300)
             fake.state.transport = "TRANSITIONING"
             kotlinx.coroutines.delay(300)
-            now.addAndGet(THIRTY_MIN - 1_000)
+            passTime(now, THREE_MIN - 1_000)
             kotlinx.coroutines.delay(300)
             assertTrue(h.receiver.endedCasts.isEmpty(), "a speaker that had played again was ended")
         }
