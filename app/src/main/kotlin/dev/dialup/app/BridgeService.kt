@@ -8,7 +8,10 @@ import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.os.Process
 import android.os.SystemClock
+import android.system.Os
+import android.system.OsConstants
 import dev.dialup.app.model.NetworkLossWatcher
 import dev.dialup.app.model.WIFI_REBIND_WINDOW_MS
 import dev.dialup.app.model.shouldStartService
@@ -387,8 +390,12 @@ class BridgeService : Service(), SpikeHost {
             "uptimeMillis" to SystemClock.uptimeMillis(),
             "standbyBucket" to standbyBucket(),
             "casting" to casting,
-        ) + memoryHeartbeatFields()
+        ) + memoryHeartbeatFields() + cpuHeartbeatFields()
     }
+
+    private val cpuSampler = CpuSampler(runCatching { Os.sysconf(OsConstants._SC_CLK_TCK) }.getOrDefault(0L))
+
+    private fun cpuHeartbeatFields(): Map<String, Any?> = cpuSampler.sample(Process.getElapsedCpuTime(), readThreadTicks())
 
     /** What the phone has left and what this process holds; empty when the numbers cannot be read. */
     private fun memoryHeartbeatFields(): Map<String, Any?> = try {

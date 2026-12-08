@@ -9,6 +9,10 @@
 - **"Not now" on the yt-dlp question now means no download.** The daily update stayed on, so yt-dlp was downloaded about 30 seconds after the bridge started, also before the question was answered. *Not now* now turns the daily update off, and no automatic update runs before an answer. Tested with JVM tests; not tried on a phone.
 - **A greyed speaker card shows the same name the live card did.** A renamed speaker lost the prefix on its greyed card, and a renamed group leader showed its own name instead of the group name. Tested with JVM tests; not tried on a phone.
 
+### Added
+
+- **The log records what DialUP used of the processor**, with its busiest threads, every 30 seconds while the bridge runs, and where in the code they are when the use is high.
+
 ## 1.3.3
 
 ### Fixed
