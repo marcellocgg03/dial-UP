@@ -43,6 +43,7 @@ internal class IdleDisconnectTest {
     /** The wait of the watch, held until a test lets it out; [waits] are the times it was asked to wait. */
     private class Gate {
         val waits = CopyOnWriteArrayList<Long>()
+
         @Volatile var open = CompletableDeferred<Unit>()
 
         suspend fun pause(ms: Long) {
