@@ -197,8 +197,11 @@ internal class RendererHarness(
     }
 }
 
-/** Polls [cond] until it holds or [timeoutMs] passes. */
-internal suspend fun waitUntil(timeoutMs: Long = 5000, cond: () -> Boolean) {
+/** Polls [cond] until it holds; fails at the wait itself (not at a later assertion) after [timeoutMs]. */
+internal suspend fun waitUntil(timeoutMs: Long = 5000, what: String = "a condition", cond: () -> Boolean) {
     val end = System.currentTimeMillis() + timeoutMs
-    while (!cond() && System.currentTimeMillis() < end) delay(20)
+    while (!cond()) {
+        if (System.currentTimeMillis() >= end) throw AssertionError("timed out after $timeoutMs ms waiting for $what")
+        delay(20)
+    }
 }

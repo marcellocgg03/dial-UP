@@ -50,7 +50,7 @@ class MediaServerDirectTest {
     /** The server adds a request-log entry after it has sent the response, so a slow machine can still be missing it. */
     private fun lastSeen(): MediaRequest {
         val deadline = System.nanoTime() + 5_000_000_000L
-        while (seen.isEmpty() && System.nanoTime() < deadline) Thread.sleep(5)
+        awaitWhile(deadline, 5) { seen.isEmpty() }
         return seen.last()
     }
 

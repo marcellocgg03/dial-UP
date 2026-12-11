@@ -113,7 +113,7 @@ class DirectReadAheadTest {
      */
     private fun awaitSeen(ready: (List<MediaRequest>) -> Boolean): List<MediaRequest> {
         val deadline = System.nanoTime() + 5_000_000_000L
-        while (!ready(seen.toList()) && System.nanoTime() < deadline) Thread.sleep(5)
+        awaitWhile(deadline, 5) { !ready(seen.toList()) }
         return seen.toList()
     }
 

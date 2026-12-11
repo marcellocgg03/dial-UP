@@ -76,7 +76,7 @@ class ProcessOwnershipTest {
 
     private fun awaitTrue(what: String, timeoutMs: Long = 5000, cond: () -> Boolean) {
         val until = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
-        while (!cond() && System.nanoTime() < until) Thread.sleep(10)
+        awaitWhile(until, 10) { !cond() }
         assertTrue(cond(), what)
     }
 

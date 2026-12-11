@@ -211,7 +211,7 @@ class CachingResolverTest {
     private fun awaitInFlight(r: CachingResolver, expected: Int) {
         // the entry is removed by the lookup's completion handler, a moment after the caller got its answer
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
-        while (r.inFlightCount() != expected && System.nanoTime() < deadline) Thread.sleep(10)
+        awaitWhile(deadline, 10) { r.inFlightCount() != expected }
         assertEquals(expected, r.inFlightCount())
     }
 

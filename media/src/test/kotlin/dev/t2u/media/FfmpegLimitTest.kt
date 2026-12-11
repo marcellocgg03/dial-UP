@@ -63,8 +63,9 @@ class FfmpegLimitTest {
         try {
             val paths = (1..LIMIT + 1).map { server.register(StreamEntry(StreamSource.PipeSource(listOf("-i", "x$it")), "adts", "audio/aac", "u$it")) }
             for (p in paths.take(LIMIT)) holders += Thread { runCatching { get(server, p) } }.also { it.start() }
+            // the permit is taken before the launcher runs, so wait for both counts, not only the first
             val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
-            while (server.ffmpegInUse() < LIMIT && System.nanoTime() < until) Thread.sleep(10)
+            awaitWhile(until, 10) { server.ffmpegInUse() < LIMIT || starts.size < LIMIT }
             assertEquals(LIMIT, server.ffmpegInUse(), "the live count is exposed")
             assertEquals(LIMIT, starts.size)
 
@@ -106,7 +107,7 @@ class FfmpegLimitTest {
 
     private fun awaitNoFfmpeg(server: MediaServer) {
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
-        while (server.ffmpegInUse() != 0 && System.nanoTime() < deadline) Thread.sleep(10)
+        awaitWhile(deadline, 10) { server.ffmpegInUse() != 0 }
     }
 
     private companion object {

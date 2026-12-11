@@ -56,6 +56,16 @@ jobs:
       - name: Unit tests
         run: ./gradlew test
 
+      # The XML results hold each failure's message and stack, which the job log shortens to one line.
+      - name: Keep the test results of a failed run
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results
+          path: "**/build/test-results/test/*.xml"
+          if-no-files-found: ignore
+          retention-days: 7
+
       # A skipped test counts as green to Gradle; this fails the job when one that should have run (ffmpeg missing) was skipped.
       - name: No unexpected skipped tests
         run: python3 tools/check-skipped-tests.py

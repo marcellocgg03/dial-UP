@@ -188,7 +188,7 @@ class MediaServerLadderTest {
 
     private fun awaitNoProcess(seconds: Long) {
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds)
-        while (launcher.inner.liveCount() > 0 && System.nanoTime() < deadline) Thread.sleep(50)
+        awaitWhile(deadline, 50) { launcher.inner.liveCount() > 0 }
     }
 
     private fun probe(file: File, entries: String): String {
