@@ -1494,8 +1494,11 @@ class YouTubeAppTest {
     /** A store whose reads or writes of chosen keys wait for [gate]; [blocked] counts the calls that are waiting. */
     private class GateStore(private val inner: MemoryDataStore) : DataStore {
         @Volatile var gate: CompletableDeferred<Unit>? = null
+
         @Volatile var blockGet: (String) -> Boolean = { false }
+
         @Volatile var blockSet: (String) -> Boolean = { false }
+
         val blocked = AtomicInteger(0)
 
         override suspend fun get(key: String): JsonElement? {
