@@ -127,6 +127,14 @@ class YouTubeApp(
     private val connected = CopyOnWriteArrayList<Sender>()
     private val implicitlyDisconnected = CopyOnWriteArrayList<Sender>()
 
+    /** Monotonic time of the last message that shows a phone is there (a command or onUserActivity); 0 before any. */
+    @Volatile
+    private var lastSenderSignalNs = 0L
+
+    /** Minutes since [lastSenderSignalNs], or -1 when no phone has signalled. For the evidence log only. */
+    private fun silentMin(): Long =
+        if (lastSenderSignalNs == 0L) -1 else (System.nanoTime() - lastSenderSignalNs) / 60_000_000_000L
+
     /** Connected senders that a re-bind did not list and that have not been heard of since. */
     private val unconfirmed: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
@@ -528,7 +536,7 @@ class YouTubeApp(
         val payload = message.payload as? JsonObject
         val isActive = session === activeSession
         val client = session.client
-        if (isActive && message.name in SENDER_COMMANDS) unconfirmed.clear()
+        if (isActive) noteSenderSignal(message.name, session, aid)
         val replies = when (message.name) {
             "getNowPlaying", "loungeStatus" -> handleStatusMessage(message.name, aid, payload, session, isActive)
             "setPlaylist", "updatePlaylist" -> handlePlaylistRequest(message.name, aid, payload, session, isActive, client)
@@ -540,6 +548,16 @@ class YouTubeApp(
             else -> unhandledMessage(message.name, aid, client)
         }
         if (replies.isNotEmpty()) post(session, replies)
+    }
+
+    /** A message that shows a phone is there: a command also confirms the senders and brings back dropped ones. */
+    private suspend fun noteSenderSignal(name: String, session: Session, aid: Int) {
+        if (name == "onUserActivity") lastSenderSignalNs = System.nanoTime()
+        if (name !in SENDER_COMMANDS) return
+        lastSenderSignalNs = System.nanoTime()
+        unconfirmed.clear()
+        val back = reattachLostSenders(session, aid)
+        if (back.isNotEmpty()) post(session, back)
     }
 
     private suspend fun handleStatusMessage(
@@ -677,6 +695,11 @@ class YouTubeApp(
         }
         if (devices != null && session === activeSession) {
             val listedIds = remoteControls(devices).mapNotNull { it.text("id") }.toSet()
+            note(
+                "statusList", "listed" to listedIds.size, "connected" to connected.size,
+                "connectedListed" to connected.count { it.id in listedIds }, "init" to session.deliveringInitStatus,
+                "silentMin" to silentMin(),
+            )
             // The status of a fresh bind session (after a 410 refresh) may not list a sender that is about to bind to it,
             // so such a sender is given time instead of being dropped.
             if (session.deliveringInitStatus) {
@@ -859,6 +882,21 @@ class YouTubeApp(
         return out
     }
 
+    /**
+     * A command from a phone whose sender was dropped without a goodbye shows that the phone is back on this session, though
+     * it sent no remoteConnected. Without the sender, the player state never reaches it and YouTube shows no cast while the
+     * speaker plays on. The dropped senders are connected again and told the state.
+     */
+    private suspend fun reattachLostSenders(session: Session, aid: Int): List<OutgoingMessage> {
+        if (connected.isNotEmpty() || implicitlyDisconnected.isEmpty()) return emptyList()
+        val out = ArrayList<OutgoingMessage>()
+        for (sender in implicitlyDisconnected.toList()) {
+            note("senderBack", "client" to session.client.displayName, "name" to sender.name)
+            out.addAll(handleSenderConnected(sender, session, aid))
+        }
+        return out
+    }
+
     private suspend fun handleSenderConnected(sender: Sender, session: Session, aid: Int): List<OutgoingMessage> {
         checkAndSwitchActiveSession(session)
         val out = ArrayList<OutgoingMessage>()
@@ -889,7 +927,10 @@ class YouTubeApp(
             return emptyList()
         }
         connected.removeAt(index)
-        note("senderDisconnected", "client" to session.client.displayName, "implicit" to implicit, "name" to sender.name)
+        note(
+            "senderDisconnected", "client" to session.client.displayName, "implicit" to implicit, "name" to sender.name,
+            "silentMin" to silentMin(),
+        )
         if (implicit && implicitlyDisconnected.none { it.id == sender.id }) implicitlyDisconnected.add(sender)
 
         if (connected.isEmpty()) {

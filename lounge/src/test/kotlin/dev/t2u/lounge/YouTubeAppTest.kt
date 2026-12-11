@@ -1021,6 +1021,26 @@ class YouTubeAppTest {
     }
 
     @Test
+    fun aCommandFromADroppedSenderConnectsItAgainAndTellsItTheState() = run<Unit> {
+        val a = startedApp(AppOptions("T2U test", "T2U", "Test", store, resetPlayerOnDisconnect = ResetPlayerOnDisconnectPolicy.ALL_EXPLICITLY_DISCONNECTED))
+        connect()
+        castAndPlay("VID00000001")
+        rpc("cl", "loungeStatus", loungeStatus(emptyList(), "dev-1", ui = null))
+        awaitUntil(what = "implicit disconnect") { disconnects.isNotEmpty() }
+        barrier("cl")
+        assertTrue(a.connectedSenders.isEmpty())
+        val before = count("cl", "onStateChange")
+
+        // the phone is back on the session and pauses, with no remoteConnected
+        rpc("cl", "pause")
+        awaitUntil(what = "paused") { player.status == PlayerStatus.PAUSED }
+        barrier("cl")
+
+        assertEquals(1, a.connectedSenders.size)
+        assertTrue(count("cl", "onStateChange") > before, "the phone is told the state")
+    }
+
+    @Test
     fun aPlaybackFailureWithNoSenderLeftDoesNotResetAPausedCast() = run<Unit> {
         val a = startedApp(AppOptions("T2U test", "T2U", "Test", store, resetPlayerOnDisconnect = ResetPlayerOnDisconnectPolicy.ALL_EXPLICITLY_DISCONNECTED))
         connect()
@@ -1474,8 +1494,11 @@ class YouTubeAppTest {
     /** A store whose reads or writes of chosen keys wait for [gate]; [blocked] counts the calls that are waiting. */
     private class GateStore(private val inner: MemoryDataStore) : DataStore {
         @Volatile var gate: CompletableDeferred<Unit>? = null
+
         @Volatile var blockGet: (String) -> Boolean = { false }
+
         @Volatile var blockSet: (String) -> Boolean = { false }
+
         val blocked = AtomicInteger(0)
 
         override suspend fun get(key: String): JsonElement? {
