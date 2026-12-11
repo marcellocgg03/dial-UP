@@ -530,7 +530,7 @@ class MediaServerCharacterizationTest {
             assertEquals(2000, input.readNBytes(2000).size)
             ms.stop()
             val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
-            while (!proc.destroyed && System.nanoTime() < deadline) Thread.sleep(25)
+            awaitWhile(deadline, 25) { !proc.destroyed }
             assertTrue(proc.destroyed, "ffmpeg must be killed when the server stops")
         }
     }

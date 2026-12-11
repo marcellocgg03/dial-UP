@@ -67,7 +67,7 @@ class CachingResolverTimeoutTest {
         assertEquals(1, gw.interrupted.get(), "the hung call was interrupted")
         // invokeOnCompletion runs on the lookup's thread; give it a moment
         val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
-        while (r.inFlightCount() != 0 && System.nanoTime() < until) Thread.sleep(10)
+        awaitWhile(until, 10) { r.inFlightCount() != 0 }
         assertEquals(0, r.inFlightCount())
         assertTrue(events.none { it["result"] == "hit" }, "a failed lookup is not cached")
     }

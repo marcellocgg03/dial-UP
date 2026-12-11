@@ -99,7 +99,7 @@ class DiscoveryLoopbackTest {
 
     private fun awaitReports(seen: List<DialRequest>, ready: (List<DialRequest>) -> Boolean) {
         val deadline = System.nanoTime() + 2_000_000_000L
-        while (!ready(seen.toList()) && System.nanoTime() < deadline) Thread.sleep(10)
+        awaitWhile(deadline, 10) { !ready(seen.toList()) }
     }
 
     @Test

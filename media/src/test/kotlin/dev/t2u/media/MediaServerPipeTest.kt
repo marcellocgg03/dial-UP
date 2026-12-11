@@ -158,7 +158,7 @@ class MediaServerPipeTest {
             assertEquals(1, launcher.inner.liveCount(), "ffmpeg should be running while the client reads")
         } // socket closed here
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
-        while (launcher.inner.liveCount() > 0 && System.nanoTime() < deadline) Thread.sleep(50)
+        awaitWhile(deadline, 50) { launcher.inner.liveCount() > 0 }
         assertEquals(0, launcher.inner.liveCount(), "ffmpeg survived the hang-up")
     }
 
@@ -187,7 +187,7 @@ class MediaServerPipeTest {
         assertEquals("buffered", rep.pipeMode)
         assertEquals("HTTP/1.0", rep.httpVersion)
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
-        while (bufferDir.list().orEmpty().isNotEmpty() && System.nanoTime() < deadline) Thread.sleep(50)
+        awaitWhile(deadline, 50) { bufferDir.list().orEmpty().isNotEmpty() }
         assertEquals(emptyList(), bufferDir.list().orEmpty().toList(), "buffer file must be deleted")
     }
 
@@ -202,7 +202,7 @@ class MediaServerPipeTest {
                 flush()
             }
             val started = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
-            while (launcher.inner.liveCount() == 0 && System.nanoTime() < started) Thread.sleep(20)
+            awaitWhile(started, 20) { launcher.inner.liveCount() == 0 }
             assertEquals(1, launcher.inner.liveCount(), "ffmpeg should run while the buffered request waits")
             assertEquals(1, server.ffmpegInUse(), "the request holds the ffmpeg permit")
             server.stop()

@@ -675,10 +675,10 @@ internal class GaplessTest {
                 assertTrue(h.notes("Queued the next track").isEmpty())
                 assertEquals(listOf(A, B), h.resolves.toList())
 
-                // The end of A: B is loaded from the prepared item; C is then prepared but never offered to the speaker.
+                // The end of A: B is loaded from the prepared item. The queue still points at A, so nothing new is prepared; a
+                // refused speaker is not asked again either.
                 assertTrue(r.doPlay(Video(B), 0.0))
                 assertEquals(listOf(A, B), h.resolves.toList(), "B not resolved again")
-                waitUntil { h.notes("Prepared next track").size == 2 }
                 delay(300)
                 assertEquals(1, fake.count("SetNextAVTransportURI"), "no second SetNextAVTransportURI for the following track")
                 assertEquals(1, h.notes("Renderer has no SetNextAVTransportURI").size)

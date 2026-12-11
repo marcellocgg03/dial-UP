@@ -49,7 +49,7 @@ class FileBuilderActiveTest {
             release.countDown()
             file.await()
             val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
-            while (builder.activeCount() != 0 && System.nanoTime() < until) Thread.sleep(10)
+            awaitWhile(until, 10) { builder.activeCount() != 0 }
             assertEquals(0, builder.activeCount())
         } finally {
             release.countDown()

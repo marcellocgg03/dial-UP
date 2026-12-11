@@ -97,7 +97,7 @@ class DialServerStartSuspendingTest {
             val died = IOException("accept died")
             scope.launch { throw died }
             val deadline = System.nanoTime() + 2_000_000_000L
-            while (server.failure() == null && System.nanoTime() < deadline) Thread.sleep(10)
+            awaitWhile(deadline, 10) { server.failure() == null }
             assertSame(died, server.failure(), "the failure the engine reported is kept")
         } finally {
             scope.cancel()
@@ -113,7 +113,7 @@ class DialServerStartSuspendingTest {
         try {
             scope.launch { throw IOException("accept died") }
             val deadline = System.nanoTime() + 2_000_000_000L
-            while (server.failure() == null && System.nanoTime() < deadline) Thread.sleep(10)
+            awaitWhile(deadline, 10) { server.failure() == null }
             assertTrue(server.failure() != null, "the failure was recorded")
             server.stop()
             server.startSuspending()

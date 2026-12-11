@@ -96,7 +96,7 @@ class FfmpegCapacityTest {
 
     private fun waitUntil(what: String, cond: () -> Boolean) {
         val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
-        while (!cond() && System.nanoTime() < until) Thread.sleep(10)
+        awaitWhile(until, 10) { !cond() }
         assertTrue(cond(), what)
     }
 
