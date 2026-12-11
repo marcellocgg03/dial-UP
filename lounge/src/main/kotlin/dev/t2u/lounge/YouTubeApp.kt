@@ -529,6 +529,8 @@ class YouTubeApp(
         val isActive = session === activeSession
         val client = session.client
         if (isActive && message.name in SENDER_COMMANDS) unconfirmed.clear()
+        val back = if (isActive && message.name in SENDER_COMMANDS) reattachLostSenders(session, aid) else emptyList()
+        if (back.isNotEmpty()) post(session, back)
         val replies = when (message.name) {
             "getNowPlaying", "loungeStatus" -> handleStatusMessage(message.name, aid, payload, session, isActive)
             "setPlaylist", "updatePlaylist" -> handlePlaylistRequest(message.name, aid, payload, session, isActive, client)
@@ -855,6 +857,21 @@ class YouTubeApp(
             if (navBefore.hasNext != navAfter.hasNext || navBefore.hasPrevious != navAfter.hasPrevious) {
                 out.add(navMessage(aid, navAfter))
             }
+        }
+        return out
+    }
+
+    /**
+     * A command from a phone whose sender was dropped without a goodbye shows that the phone is back on this session, though
+     * it sent no remoteConnected. Without the sender, the player state never reaches it and YouTube shows no cast while the
+     * speaker plays on. The dropped senders are connected again and told the state.
+     */
+    private suspend fun reattachLostSenders(session: Session, aid: Int): List<OutgoingMessage> {
+        if (connected.isNotEmpty() || implicitlyDisconnected.isEmpty()) return emptyList()
+        val out = ArrayList<OutgoingMessage>()
+        for (sender in implicitlyDisconnected.toList()) {
+            note("senderBack", "client" to session.client.displayName, "name" to sender.name)
+            out.addAll(handleSenderConnected(sender, session, aid))
         }
         return out
     }
