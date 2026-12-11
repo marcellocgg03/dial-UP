@@ -11,10 +11,16 @@
 - **A cast that YouTube lost no longer stays on the card.** After YouTube's server renewed the connection, the phone could be left out while DialUP still showed the cast. If the phone does not return, a paused or stopped cast now ends after about 10 minutes and the speaker is emptied; a playing one keeps playing until it stops.
 - **A stream that gets no audio now tries the next way of fetching it.** When ffmpeg produced nothing for 20 seconds, the speaker got an error at once and the other ways were skipped.
 - **Refresh no longer drops a speaker added by IP address.** It showed as offline for up to a minute.
+- **A phone that YouTube dropped from a cast can take it up again.** When YouTube's server stopped listing the phone, the speaker kept playing but YouTube showed no cast. Now a control pressed in YouTube (pause, play, seek) connects the phone again and it is told what is playing. A phone that sends nothing still shows no cast until you pick the speaker again. Tested with JVM tests; not on a phone yet.
 
 ### Added
 
 - **The log records what DialUP used of the processor**, with its busiest threads, every 30 seconds while the bridge runs, and where in the code they are when the use is high.
+- **The log records why YouTube's connection looks lost:** for each status from YouTube, how many phones it lists and how many DialUP has, and how long the phone has been silent.
+
+### Changed
+
+- **Internal: fewer false CI failures.** The checks that wait for something in the tests now fail where they wait, and the CI run keeps the test results of a failed run. A pre-push step runs the style checks before a push (`tools/install-hooks.sh`).
 
 ## 1.3.3
 
