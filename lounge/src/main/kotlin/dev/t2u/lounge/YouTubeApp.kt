@@ -536,10 +536,7 @@ class YouTubeApp(
         val payload = message.payload as? JsonObject
         val isActive = session === activeSession
         val client = session.client
-        if (isActive && message.name in SENDER_COMMANDS) unconfirmed.clear()
-        if (isActive && (message.name in SENDER_COMMANDS || message.name == "onUserActivity")) lastSenderSignalNs = System.nanoTime()
-        val back = if (isActive && message.name in SENDER_COMMANDS) reattachLostSenders(session, aid) else emptyList()
-        if (back.isNotEmpty()) post(session, back)
+        if (isActive) noteSenderSignal(message.name, session, aid)
         val replies = when (message.name) {
             "getNowPlaying", "loungeStatus" -> handleStatusMessage(message.name, aid, payload, session, isActive)
             "setPlaylist", "updatePlaylist" -> handlePlaylistRequest(message.name, aid, payload, session, isActive, client)
@@ -551,6 +548,16 @@ class YouTubeApp(
             else -> unhandledMessage(message.name, aid, client)
         }
         if (replies.isNotEmpty()) post(session, replies)
+    }
+
+    /** A message that shows a phone is there: a command also confirms the senders and brings back dropped ones. */
+    private suspend fun noteSenderSignal(name: String, session: Session, aid: Int) {
+        if (name == "onUserActivity") lastSenderSignalNs = System.nanoTime()
+        if (name !in SENDER_COMMANDS) return
+        lastSenderSignalNs = System.nanoTime()
+        unconfirmed.clear()
+        val back = reattachLostSenders(session, aid)
+        if (back.isNotEmpty()) post(session, back)
     }
 
     private suspend fun handleStatusMessage(
@@ -920,7 +927,10 @@ class YouTubeApp(
             return emptyList()
         }
         connected.removeAt(index)
-        note("senderDisconnected", "client" to session.client.displayName, "implicit" to implicit, "name" to sender.name, "silentMin" to silentMin())
+        note(
+            "senderDisconnected", "client" to session.client.displayName, "implicit" to implicit, "name" to sender.name,
+            "silentMin" to silentMin(),
+        )
         if (implicit && implicitlyDisconnected.none { it.id == sender.id }) implicitlyDisconnected.add(sender)
 
         if (connected.isEmpty()) {
