@@ -15,7 +15,9 @@ tmp="$(mktemp)"
 # lint-before-push: SKIP_LINT=1 git push skips it once
 if [ -z "${SKIP_LINT:-}" ]; then
   while read -r _ lsha _ rsha; do
-    "$(git rev-parse --show-toplevel)/tools/lint-before-push.sh" "$lsha" "$rsha" || exit 1
+    lint="$(git rev-parse --show-toplevel)/tools/lint-before-push.sh"
+    [ -x "$lint" ] || continue # a branch cut before the script existed
+    "$lint" "$lsha" "$rsha" || exit 1
   done < <(printf "%s\n" "$pushed")
 fi
 H
