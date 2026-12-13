@@ -45,6 +45,12 @@ interface CastReceiver {
      * on, the speaker emptied). Does nothing when no sender is connected. The default does nothing.
      */
     suspend fun endCast(reason: String) {}
+
+    /**
+     * [endCast] for a cast that must end whatever it is doing: it also ends one that plays on with no sender connected.
+     * The default does nothing.
+     */
+    suspend fun disconnect(reason: String) {}
 }
 
 /** A TV code for one lounge screen; [app] is the name of the YouTube app it pairs. */

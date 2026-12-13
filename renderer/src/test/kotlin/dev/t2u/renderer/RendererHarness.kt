@@ -47,6 +47,8 @@ internal class HarnessReceiver : CastReceiver {
         onEndCast()
     }
 
+    override suspend fun disconnect(reason: String) = endCast(reason)
+
     override suspend fun start() {
         status = "running"
     }

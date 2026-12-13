@@ -58,13 +58,21 @@ internal class CastNotifier(
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
+        val disconnect = PendingIntent.getService(
+            service,
+            0,
+            Intent(service, BridgeService::class.java).setAction(BridgeService.ACTION_DISCONNECT),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+
         return NotificationCompat.Builder(service, CHANNEL_ID)
             .setContentIntent(openAppIntent(service))
             .setContentTitle("DialUP")
             .setContentText(notificationText(count))
             .setSmallIcon(R.drawable.ic_stat_dialup)
             .setOngoing(ongoing)
-            .addAction(0, "Stop", stop)
+            .addAction(0, "Disconnect", disconnect)
+            .addAction(0, "Turn off", stop)
             .build()
     }
 

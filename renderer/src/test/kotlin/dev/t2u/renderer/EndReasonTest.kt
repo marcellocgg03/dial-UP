@@ -79,6 +79,20 @@ class EndReasonTest {
     }
 
     @Test
+    @DisplayName("a disconnect with no sender session stops the cast, and the clear setting decides what the speaker keeps")
+    fun disconnectFromTheNotification() {
+        for (clear in listOf(false, true)) {
+            cast(clearSetting = clear) { fake, h ->
+                h.renderer.disconnect("test")
+
+                assertEquals(false, h.renderer.casting)
+                assertEquals("STOPPED", fake.state.transport)
+                assertEquals(!clear, fake.state.currentUri.contains("/stream/"), fake.state.currentUri)
+            }
+        }
+    }
+
+    @Test
     @DisplayName("closing the player empties the card and leaves the speaker's track, even with the setting on")
     fun playerClosedEmptiesTheCardOnly() = cast(clearSetting = true) { fake, h ->
         h.renderer.stopVideo()

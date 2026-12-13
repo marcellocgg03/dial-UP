@@ -57,6 +57,8 @@ data class ReceiverDeps(
     val onCaller: (String) -> Unit = {},
     /** A lounge sender connected to the speaker named first (its current DIAL friendly name); the sender carries its own device name. */
     val onSenderConnected: (speaker: String, sender: Sender) -> Unit = { _, _ -> },
+    /** See [AppOptions.clearOnCastEnd]. */
+    val clearOnCastEnd: () -> Boolean = { false },
 )
 
 /**
@@ -75,7 +77,10 @@ class YouTubeCastReceiver(
 ) : CastReceiver {
     private val app = YouTubeApp(
         player,
-        AppOptions(options.screenName, options.brand, options.model, options.dataStore),
+        AppOptions(
+            options.screenName, options.brand, options.model, options.dataStore,
+            clearOnCastEnd = deps.clearOnCastEnd,
+        ),
         deps.http,
         deps.endpoints,
         deps.sink,
@@ -335,6 +340,8 @@ class YouTubeCastReceiver(
     override suspend fun pairingCodes(): List<PairingCode> = app.pairingCodes()
 
     override suspend fun endCast(reason: String) = app.endCast(reason, "idleDisconnect")
+
+    override suspend fun disconnect(reason: String) = app.endCast(reason, USER_DISCONNECT)
 
     /** The DIAL launch: null (no LOCATION, status 200) when the launch data is bad or the lounge refused it. */
     private suspend fun handleLaunch(body: String): String? = try {

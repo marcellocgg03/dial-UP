@@ -1331,7 +1331,7 @@ class Renderer(
             EndReason.CARD_STOP -> stop()
             EndReason.GROUP_BROKE -> {
                 if (!casting) return
-                endForSender()
+                disconnect("the Sonos group broke up")
             }
             EndReason.LEFT_GROUP -> {
                 // This renderer never loaded what the speaker holds, and a cast started on it since is left alone.
@@ -1374,15 +1374,15 @@ class Renderer(
     /** True while a cast is on this speaker: playing, paused, loading or stopped with its queue. */
     val casting: Boolean get() = status != PlayerStatus.IDLE
 
-    /** Ends the cast for the sender of a group that broke up; the speaker is cleared by [end] afterwards. */
-    private suspend fun endForSender() {
+    /** Ends the cast for the sender and stops the speaker; [end] decides what the speaker keeps. Never throws. */
+    suspend fun disconnect(reason: String) {
         try {
-            receiver?.endCast("the Sonos group broke up")
-            // endCast does nothing when no sender is connected
+            receiver?.disconnect(reason)
+            // no receiver session to end it through
             if (casting) reset()
         } catch (e: Exception) {
             e.rethrowIfCancellation()
-            note("warn", "Ending the group's cast failed (${e.javaClass.simpleName})")
+            note("warn", "Ending the cast failed (${e.javaClass.simpleName})")
         }
     }
 
