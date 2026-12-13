@@ -4,6 +4,7 @@ package dev.dialup.app
 // foreground service: every speaker found on the Wi-Fi becomes a cast target in YouTube and YouTube Music.
 // GPL-3.0-only.
 
+import android.content.Context
 import android.os.Build
 import android.os.SystemClock
 import dev.dialup.app.model.BridgeStatus
@@ -95,7 +96,9 @@ class CastFeature : SpikeFeature, CastCountSource, NetworkStateSource {
     private val failureBudget = FailureBudget()
     private var countJob: Job? = null
     private var updaterJob: Job? = null
+
     @Volatile private var networkLossExpired = false
+
     @Volatile private var updater: YtDlpUpdater? = null
     private val settingsState = MutableStateFlow<Settings?>(null)
 
@@ -130,6 +133,11 @@ class CastFeature : SpikeFeature, CastCountSource, NetworkStateSource {
 
     /** The bridge now, for the controls that act on one speaker; null while there is none. */
     fun currentBridge(): Bridge? = bridgeState.value
+
+    /** The notification's Disconnect: ends every cast and leaves the bridge on. */
+    fun disconnectCasts() {
+        host?.scope?.launch { bridge?.disconnectAll() }
+    }
 
     /** What the running bridge read at its start (gapless, forced format); set with [bridge], cleared with it. */
     @Volatile private var startedWith: RestartFields? = null
@@ -242,7 +250,9 @@ class CastFeature : SpikeFeature, CastCountSource, NetworkStateSource {
                 if (level != LogLevel.OFF) host.evidence.event("settings", mapOf("logEnabled" to enabled, "source" to "change"))
             }
         }
-        val mon = NetworkMonitor(host.context, host.evidence, { selectTether(tetherCandidates())?.ipv4 }, { selectTether(tetherCandidates())?.name }) { reason ->
+        val tetherIp = { selectTether(tetherCandidates())?.ipv4 }
+        val tetherName = { selectTether(tetherCandidates())?.name }
+        val mon = NetworkMonitor(host.context, host.evidence, tetherIp, tetherName) { reason ->
             onNetworkChange(reason)
         }
         monitor = mon
@@ -537,8 +547,7 @@ class CastFeature : SpikeFeature, CastCountSource, NetworkStateSource {
                 manual = SpeakerStores.of(h.context).manual,
                 // The author's renderer names, applied when a renderer is set up and live on a rename
                 names = SpeakerStores.of(h.context).names,
-                serverHeader =
-                    "Linux/${System.getProperty("os.version").orEmpty()} UPnP/1.1 DialUP/${BuildConfigFacts.versionName(h.context) ?: "0"}",
+                serverHeader = serverHeader(h.context),
                 events = EventSink { kind, fields -> h.evidence.event(kind, fields) },
                 scope = h.scope,
                 bufferDir = mediaBufferDir(h.context),
@@ -548,7 +557,8 @@ class CastFeature : SpikeFeature, CastCountSource, NetworkStateSource {
                 onSenderConnected = { speaker, senderName, recentGuest ->
                     val notice = guestNotices.decide(speaker, senderName, recentGuest)
                     if (notice != null) {
-                        h.evidence.event("guest-notice", mapOf("speaker" to speaker, "basis" to if (notice.seenOnLan) "lan-address" else "name-only"))
+                        val basis = if (notice.seenOnLan) "lan-address" else "name-only"
+                        h.evidence.event("guest-notice", mapOf("speaker" to speaker, "basis" to basis))
                         GuestNotifier(h.context).notify(speaker, senderName)
                     }
                 },
@@ -755,3 +765,6 @@ class CastFeature : SpikeFeature, CastCountSource, NetworkStateSource {
         const val DENIED_LOG_WINDOW_NS = 60_000_000_000L
     }
 }
+
+private fun serverHeader(context: Context): String =
+    "Linux/${System.getProperty("os.version").orEmpty()} UPnP/1.1 DialUP/${BuildConfigFacts.versionName(context) ?: "0"}"

@@ -172,6 +172,10 @@ class BridgeService : Service(), SpikeHost {
             BridgeControl.setEnabled(this, false, "notification", alsoStop = this)
             return START_NOT_STICKY
         }
+        if (intent?.action == ACTION_DISCONNECT) {
+            evidence.event("cmd", mapOf("name" to "disconnect", "source" to "notification"))
+            ServiceHub.cast.value?.disconnectCasts()
+        }
         if (!bootstrapped) {
             bootstrapped = true
             val reason = startReasonOf(intent == null, intent?.getStringExtra(EXTRA_START_REASON))
@@ -540,6 +544,7 @@ class BridgeService : Service(), SpikeHost {
 
     companion object {
         const val ACTION_STOP = "dev.dialup.STOP"
+        const val ACTION_DISCONNECT = "dev.dialup.DISCONNECT"
         const val HEARTBEAT_MS = 30_000L
     }
 }

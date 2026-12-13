@@ -53,6 +53,9 @@ private const val VOLUME_SEND_KEY = "onVolumeChanged"
 /** [YouTubeApp.endCast] kind for a cast whose sender is lost. */
 private const val SENDER_LOST = "senderLost"
 
+/** [YouTubeApp.endCast] kind for a cast ended from the phone running DialUP, or by a change at the speaker. */
+internal const val USER_DISCONNECT = "userDisconnect"
+
 /** Messages only a sender causes; one of them shows that a sender is bound to the session. */
 private val SENDER_COMMANDS = setOf(
     "setPlaylist", "updatePlaylist", "next", "previous", "pause", "stopVideo", "play", "seekTo", "getVolume", "setVolume",
@@ -447,12 +450,12 @@ class YouTubeApp(
      * cast and the speaker counts as casting for good.
      */
     private suspend fun endUnattended(kind: String) {
-        val paused = player.status == PlayerStatus.PAUSED
-        val stopped = player.status == PlayerStatus.STOPPED
+        val status = player.status
         val applies = when (kind) {
-            SENDER_LOST -> paused || stopped
-            "idleDisconnect" -> paused
-            "playbackFailed" -> stopped
+            SENDER_LOST -> lostCastEnds(status)
+            "idleDisconnect" -> status == PlayerStatus.PAUSED
+            "playbackFailed" -> status == PlayerStatus.STOPPED
+            USER_DISCONNECT -> status != PlayerStatus.IDLE
             else -> false
         }
         if (!applies) return
@@ -731,15 +734,20 @@ class YouTubeApp(
         }
     }
 
+    /** A cast that is paused or stopped always ends once its senders are lost; a playing one only with the clear setting on. */
+    private fun lostCastEnds(status: PlayerStatus): Boolean =
+        status == PlayerStatus.PAUSED || status == PlayerStatus.STOPPED ||
+            (status != PlayerStatus.IDLE && options.clearOnCastEnd())
+
     /**
-     * A cast that lost every sender without a goodbye keeps playing, but once it is paused or stopped nobody is expected to
-     * take it up again: after the grace time it is ended and the speaker emptied. Called on every change of the sender list or
-     * of the player's [status].
+     * A cast that lost every sender without a goodbye is ended after the grace time and the speaker emptied, when
+     * [lostCastEnds] says so: nobody is expected to take it up again. Called on every change of the sender list or of the
+     * player's [status].
      */
     private fun watchLostSenders(status: PlayerStatus) = synchronized(lostLock) {
-        val lostAndIdle = state == AppState.RUNNING && connected.isEmpty() && implicitlyDisconnected.isNotEmpty() &&
-            (status == PlayerStatus.PAUSED || status == PlayerStatus.STOPPED)
-        if (!lostAndIdle) {
+        val ending = state == AppState.RUNNING && connected.isEmpty() && implicitlyDisconnected.isNotEmpty() &&
+            lostCastEnds(status)
+        if (!ending) {
             lostWatch?.cancel()
             lostWatch = null
         } else if (lostWatch?.isActive != true) {

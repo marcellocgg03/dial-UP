@@ -16,6 +16,8 @@ data class AppOptions(
      * a cast that is paused or stopped is ended.
      */
     val lostSenderGraceMs: Long = 5 * 60_000L,
+    /** The clear-when-cast-ends setting, read live: when true a cast with every sender lost is ended also while it plays. */
+    val clearOnCastEnd: () -> Boolean = { false },
 )
 
 /** The app could not start; the cause carries the detail. */

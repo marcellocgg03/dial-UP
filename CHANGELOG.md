@@ -8,18 +8,21 @@
 - **The idle limit now ends a cast whose speaker stopped playing.** The check added in 1.3.2 cancelled itself part way, so the speaker got no Stop and the app stayed half cast. Time with no reads from the speaker, such as while the phone slept, now counts for at most a minute. Tested with JVM tests that fail without the change; not tried on a phone.
 - **"Not now" on the yt-dlp question now means no download.** The daily update stayed on, so yt-dlp was downloaded about 30 seconds after the bridge started, also before the question was answered. *Not now* now turns the daily update off, and no automatic update runs before an answer. Tested with JVM tests; not tried on a phone.
 - **A greyed speaker card shows the same name the live card did.** A renamed speaker lost the prefix on its greyed card, and a renamed group leader showed its own name instead of the group name. Tested with JVM tests; not tried on a phone.
-- **A cast that YouTube lost no longer stays on the card.** After YouTube's server renewed the connection, the phone could be left out while DialUP still showed the cast. If the phone does not return, a paused or stopped cast now ends after about 10 minutes and the speaker is emptied; a playing one keeps playing until it stops.
+- **A cast that YouTube lost no longer stays on the card.** After YouTube's server renewed the connection, the phone could be left out while DialUP still showed the cast. If the phone does not return, a paused or stopped cast now ends after about 10 minutes and the speaker is emptied.
 - **A stream that gets no audio now tries the next way of fetching it.** When ffmpeg produced nothing for 20 seconds, the speaker got an error at once and the other ways were skipped.
 - **Refresh no longer drops a speaker added by IP address.** It showed as offline for up to a minute.
 - **A phone that YouTube dropped from a cast can take it up again.** When YouTube's server stopped listing the phone, the speaker kept playing but YouTube showed no cast. Now a control pressed in YouTube (pause, play, seek) connects the phone again and it is told what is playing. A phone that sends nothing still shows no cast until you pick the speaker again. Tested with JVM tests; not on a phone yet.
 
 ### Added
 
+- **Disconnect in the cast notification.** It ends every cast and leaves the bridge on. The speakers stop, and are emptied with *Clear the renderer when a cast ends* on. Tested with JVM tests, and on a phone with one speaker and the setting on.
 - **The log records what DialUP used of the processor**, with its busiest threads, every 30 seconds while the bridge runs, and where in the code they are when the use is high.
 - **The log records why YouTube's connection looks lost:** for each status from YouTube, how many phones it lists and how many DialUP has, and how long the phone has been silent.
 
 ### Changed
 
+- **With *Clear the renderer when a cast ends* on, a cast YouTube lost now ends even while it plays.** If the phone is not back within 5 minutes, the speaker is stopped and emptied. This also covers a YouTube app that was killed and not reopened in that time. With the setting off, the speaker keeps playing as before. Tested with JVM tests, and on a phone with the setting on, after force-stopping YouTube and renewing the connection from a debug build.
+- **The notification's *Stop* button is now *Turn off*.** It switches the bridge off, as before.
 - **Internal: fewer false CI failures.** The checks that wait for something in the tests now fail where they wait, and the CI run keeps the test results of a failed run. A pre-push step runs the style checks before a push (`tools/install-hooks.sh`).
 
 ## 1.3.3

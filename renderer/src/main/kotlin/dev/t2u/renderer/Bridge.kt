@@ -44,8 +44,11 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -515,7 +518,8 @@ class Bridge(net: BridgeNetwork, private val deps: BridgeDeps) {
             phoneAddresses = { setOf(net.wifiIp.hostAddress.orEmpty(), "127.0.0.1", "::1") },
             // the Wi-Fi interface knows its prefix length; without it (no interface, a test) the subnet is not checked
             lanSubnet = {
-                net.iface?.interfaceAddresses?.firstOrNull { it.address == net.wifiIp }?.let { net.wifiIp to it.networkPrefixLength.toInt() }
+                net.iface?.interfaceAddresses?.firstOrNull { it.address == net.wifiIp }
+                    ?.let { net.wifiIp to it.networkPrefixLength.toInt() }
             },
         )
         accessPolicy = policy
@@ -586,7 +590,8 @@ class Bridge(net: BridgeNetwork, private val deps: BridgeDeps) {
         // The one-time store move reads ports.json as the previous version left it, before the PortRegistry can drop an entry
         // and before any speaker's store opens; savedPortsBound is evaluated after it, so the marker it wrote turns the bound on.
         moveLegacyStores(config.dataDir) { line -> emit("store", "warn" to line) }
-        val ports = PortRegistry(config.dataDir, config.receiverBasePort, savedPortsBound(config.dataDir)) { line -> emit("ports", "warn" to line) }.load()
+        val bound = savedPortsBound(config.dataDir)
+        val ports = PortRegistry(config.dataDir, config.receiverBasePort, bound) { line -> emit("ports", "warn" to line) }.load()
         val receivers = receiverFactory(policy)
         val factory = RendererFactory { udn, location, address, maxAge, port ->
             Renderer(
@@ -647,6 +652,7 @@ class Bridge(net: BridgeNetwork, private val deps: BridgeDeps) {
                     bindHost = net.wifiIp.hostAddress.orEmpty(),
                     accessPolicy = policy::allowsHttp,
                     onCaller = { remote -> recentSources?.note(remote) },
+                    clearOnCastEnd = deps.clearOnCastEnd ?: { deps.config.clearOnCastEnd },
                     onSenderConnected = { speaker, sender ->
                         deps.onSenderConnected(speaker, sender.name, recentSources?.mostRecent())
                     },
@@ -1077,6 +1083,12 @@ class Bridge(net: BridgeNetwork, private val deps: BridgeDeps) {
     }
 
     // ------------------------------------------------------------------------------------------ stop
+
+    /** Ends every cast, in parallel; the speakers stay in the cast menu. What happens to each speaker is [EndReason.CAST_ENDED]. */
+    suspend fun disconnectAll() {
+        val casting = registry?.renderers()?.filterIsInstance<Renderer>()?.filter { it.casting }.orEmpty()
+        coroutineScope { casting.map { async { it.disconnect("disconnected from the notification") } }.awaitAll() }
+    }
 
     /**
      * Removes everything this bridge put on the network: in-flight setups are cancelled, every receiver
