@@ -89,7 +89,9 @@ internal class RpcLongPoll(
             val started = System.nanoTime()
             try {
                 val response = call.await()
-                log.http("GET", request.url.encodedPath, response.code, (System.nanoTime() - started) / 1_000_000)
+                val ms = (System.nanoTime() - started) / 1_000_000
+                val error = if (response.isSuccessful) null else errorBody(response)
+                log.http("GET", request.url.encodedPath, response.code, ms, error)
                 if (response.isSuccessful) return Opened(call, response)
                 val status = response.code
                 response.close()
@@ -98,7 +100,9 @@ internal class RpcLongPoll(
             } catch (e: IOException) {
                 lastError = e
                 if (e is LoungeHttpException && e.status < 500) throw e
-                if (e !is LoungeHttpException) log.http("GET", request.url.encodedPath, -1, (System.nanoTime() - started) / 1_000_000)
+                if (e !is LoungeHttpException) {
+                    log.http("GET", request.url.encodedPath, -1, (System.nanoTime() - started) / 1_000_000, errorText(e))
+                }
             }
             if (attempt < LoungeConstants.RPC_MAX_RETRIES) delay(rpcRetryDelayMs)
         }

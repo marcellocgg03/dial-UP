@@ -58,6 +58,7 @@ class LoungeHttpTest {
         assertEquals("/api/lounge/pairing/get_pairing_code", fields["path"])
         assertEquals(200, fields["status"])
         assertTrue(fields["ms"] is Long)
+        assertTrue("error" !in fields, "$fields")
     }
 
     @Test
@@ -70,6 +71,14 @@ class LoungeHttpTest {
         val (_, fields) = events.single()
         assertEquals("GET", fields["method"])
         assertEquals(-1, fields["status"])
+        assertEquals("IOException: down", fields["error"])
+    }
+
+    @Test
+    fun `the phone's own address is left out of the error text`() {
+        val e = IOException("failed to connect to host/203.0.113.5 (port 443) from /2001:db8::1 (port 40000) after 10000ms")
+
+        assertEquals("IOException: failed to connect to host/203.0.113.5 (port 443) after 10000ms", errorText(e))
     }
 
     @Test
@@ -87,6 +96,7 @@ class LoungeHttpTest {
         val e = assertFailsWith<LoungeHttpException> { runBlocking { lounge.fetchText(request) } }
 
         assertEquals(400, e.status)
+        assertTrue("error" in events.single().second, "the answer's body is logged: $events")
         assertEquals("/api/lounge/pairing/get_lounge_token_batch", e.path)
     }
 }

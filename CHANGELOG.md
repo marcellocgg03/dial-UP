@@ -15,6 +15,7 @@
 
 ### Added
 
+- **The log says why a request to YouTube failed:** the error when no answer came, and the start of the answer when YouTube refused it.
 - **Disconnect in the cast notification.** It ends every cast and leaves the bridge on. The speakers stop, and are emptied with *Clear the renderer when a cast ends* on. Tested with JVM tests, and on a phone with one speaker and the setting on.
 - **The log records what DialUP used of the processor**, with its busiest threads, every 30 seconds while the bridge runs, and where in the code they are when the use is high.
 - **The log records why YouTube's connection looks lost:** for each status from YouTube, how many phones it lists and how many DialUP has, and how long the phone has been silent.
