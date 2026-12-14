@@ -446,6 +446,9 @@ internal class BridgeHarness(
         }
     }
 
+    /** A removed speaker leaves the list before its receiver has stopped answering: the DIAL reply is waited for, not read once. */
+    suspend fun awaitNoDialReply(bridge: Bridge, what: String) = awaitUntil(what) { dialSearchAt(bridge, loopback) == null }
+
     fun <T> run(block: suspend () -> T): T = runBlocking { withTimeout(90_000) { block() } }
 
     // ------------------------------------------------------------------------------------------ upstream and ffmpeg
