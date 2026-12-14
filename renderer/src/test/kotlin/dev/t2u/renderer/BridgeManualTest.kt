@@ -227,7 +227,7 @@ class BridgeManualTest {
         assertTrue(card.manual)
         assertEquals(dev.t2u.lounge.PlayerStatus.IDLE, card.status)
         assertEquals(HARNESS_RENDERER_UDN, card.udn)
-        assertNull(h.dialSearchAt(bridge, h.loopback), "an offline speaker is not advertised")
+        h.awaitNoDialReply(bridge, "an offline speaker not advertised")
         assertEquals(0, bridge.castCount.value.total)
         assertTrue(h.events.any { it.first == "manual-offline" }, "manual-offline is logged")
     }
@@ -270,7 +270,7 @@ class BridgeManualTest {
         assertTrue(store.entries.value.isEmpty())
         assertTrue(ManualSpeakers(h.dataDir).load().entries.value.isEmpty(), "gone from manual.json")
         h.awaitUntil("the speaker gone from the list") { bridge.speakers.value.isEmpty() }
-        assertNull(h.dialSearchAt(bridge, h.loopback), "no longer advertised")
+        h.awaitNoDialReply(bridge, "a removed speaker no longer advertised")
         assertFalse(bridge.removeManual(HARNESS_RENDERER_UDN), "a second remove finds nothing")
         val seen = h.searchesSeen.get()
         delay(700)
@@ -564,7 +564,7 @@ class BridgeManualTest {
         h.awaitUntil("the speaker offline", timeoutMs = 2_000) { bridge.speakers.value.singleOrNull()?.online == false }
         val card = bridge.speakers.value.single()
         assertTrue(card.manual)
-        assertNull(h.dialSearchAt(bridge, h.loopback), "an offline speaker is not advertised")
+        h.awaitNoDialReply(bridge, "an offline speaker not advertised")
 
         h.speakerSilent = false
 

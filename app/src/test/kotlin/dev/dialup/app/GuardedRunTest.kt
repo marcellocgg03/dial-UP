@@ -101,11 +101,14 @@ class GuardedRunTest {
         scope.cancel()
     }
 
+    // finish runs from the job's completion handler, which join() does not wait for: each test waits for it
     @Test
     fun launchFinishingRunsTheBodyThenFinishOnce() {
         val order = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val done = CountDownLatch(1)
         val scope = CoroutineScope(SupervisorJob())
-        runBlocking { scope.launchFinishing({ order.add("finish") }) { order.add("body") }.join() }
+        runBlocking { scope.launchFinishing({ order.add("finish"); done.countDown() }) { order.add("body") }.join() }
+        assertTrue(done.await(5, TimeUnit.SECONDS))
         assertEquals(listOf("body", "finish"), order.toList())
         scope.cancel()
     }
@@ -113,10 +116,12 @@ class GuardedRunTest {
     @Test
     fun launchFinishingFinishesOnAScopeCancelledBeforeTheCall() {
         val finished = AtomicInteger()
+        val done = CountDownLatch(1)
         val ran = AtomicInteger()
         val scope = CoroutineScope(SupervisorJob())
         scope.cancel()
-        runBlocking { scope.launchFinishing({ finished.incrementAndGet() }) { ran.incrementAndGet() }.join() }
+        runBlocking { scope.launchFinishing({ finished.incrementAndGet(); done.countDown() }) { ran.incrementAndGet() }.join() }
+        assertTrue(done.await(5, TimeUnit.SECONDS))
         assertEquals(0, ran.get())
         assertEquals(1, finished.get())
     }
@@ -124,10 +129,12 @@ class GuardedRunTest {
     @Test
     fun launchFinishingFinishesOnceWhenTheBodyThrowsAndDoesNotSwallowIt() {
         val finished = AtomicInteger()
+        val done = CountDownLatch(1)
         val seen = java.util.concurrent.CopyOnWriteArrayList<Throwable>()
         val boom = IllegalStateException("boom")
         val scope = CoroutineScope(SupervisorJob() + loggingExceptionHandler { _, t -> seen.add(t) })
-        runBlocking { scope.launchFinishing({ finished.incrementAndGet() }) { throw boom }.join() }
+        runBlocking { scope.launchFinishing({ finished.incrementAndGet(); done.countDown() }) { throw boom }.join() }
+        assertTrue(done.await(5, TimeUnit.SECONDS))
         assertEquals(1, finished.get())
         assertEquals(1, seen.size)
         assertTrue(seen[0] === boom)
@@ -137,15 +144,17 @@ class GuardedRunTest {
     @Test
     fun launchFinishingFinishesOnceWhenTheScopeIsCancelledMidBody() {
         val finished = AtomicInteger()
+        val done = CountDownLatch(1)
         val started = CountDownLatch(1)
         val scope = CoroutineScope(SupervisorJob())
-        val job = scope.launchFinishing({ finished.incrementAndGet() }) {
+        val job = scope.launchFinishing({ finished.incrementAndGet(); done.countDown() }) {
             started.countDown()
             awaitCancellation()
         }
         assertTrue(started.await(5, TimeUnit.SECONDS))
         scope.cancel()
         runBlocking { job.join() }
+        assertTrue(done.await(5, TimeUnit.SECONDS))
         assertEquals(1, finished.get())
     }
 
