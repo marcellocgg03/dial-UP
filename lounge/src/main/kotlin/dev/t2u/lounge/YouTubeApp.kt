@@ -876,7 +876,8 @@ class YouTubeApp(
             val video = after.current
             if (video != null) {
                 val position = (jsParseInt(payload.text("currentTime")) ?: 0).toDouble()
-                loads.replacePending { player.play(video, position, aid) }
+                val pick = player.queue.picks
+                loads.replacePending { player.play(video, position, aid, pick) }
             }
         } else if (name == "updatePlaylist" && after.current == null) {
             loads.dropPending()

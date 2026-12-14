@@ -75,6 +75,7 @@ class FakePlayer : Player() {
 
     override suspend fun doStop(): Boolean {
         calls += "stop"
+        beforeStop()
         return stopResult
     }
 
@@ -114,6 +115,8 @@ class FakePlayer : Player() {
         calls += "clear"
         clearFailure?.let { throw it }
     }
+
+    @Volatile var beforeStop: suspend () -> Unit = {}
 }
 
 /**
@@ -656,8 +659,8 @@ class PlayerTest {
 
     // ---- autoplay chain (plan 03-04)
 
-    private fun vid(id: String, index: Int? = null) =
-        Video(id, Client.YT, if (index != null) VideoContext("L", index) else null)
+    private fun vid(id: String, index: Int? = null, list: String = "L") =
+        Video(id, Client.YT, if (index != null) VideoContext(list, index) else null)
 
     /** A index 0 of a one-song list L; A -> B (autoplay), B -> A / C, C -> B / nothing. */
     private suspend fun chain(mode: AutoplayMode): Triple<FakePlayer, ScriptedHandler, MutableList<PlayerStateEvent>> {
@@ -830,6 +833,70 @@ class PlayerTest {
         assertTrue(player.calls.none { it.startsWith("play:") }, "nothing started: ${player.calls}")
         assertEquals(PlayerStatus.IDLE, player.status)
         assertNull(player.queue.current)
+    }
+
+    // ---- a second pick while the first is still loading
+
+    /** The first pick's load starts while the second pick is still being looked up: it must not take the queue back. */
+    @Test
+    fun aLoadForAnOlderPickDoesNotReplaceTheNewerOne() = runBlocking {
+        val player = FakePlayer()
+        var older = 0
+        player.queue.requestHandler = object : PlaylistRequestHandler {
+            override suspend fun getPreviousNextVideos(target: Video, playlist: Playlist): PreviousNextVideos? {
+                if (target.id == "B") player.play(vid("A", 0), pick = older)
+                return null
+            }
+        }
+
+        player.queue.updateByMessage("setPlaylist", payload(videoIds = "A", videoId = "A"), Client.YT)
+        older = player.queue.picks
+        player.queue.updateByMessage("setPlaylist", payload(videoIds = "B", videoId = "B"), Client.YT)
+
+        assertEquals("B", player.queue.current?.id)
+        assertTrue(player.calls.none { it.startsWith("play:") }, "the older pick is not loaded: ${player.calls}")
+    }
+
+    /** next() is still looking up its track when a new pick arrives: the new pick's own load plays it, next() does not. */
+    @Test
+    fun aNextOvertakenByANewPickDoesNotLoadThePickASecondTime() = runBlocking {
+        val player = FakePlayer()
+        val entered = kotlinx.coroutines.CompletableDeferred<Unit>()
+        player.queue.requestHandler = object : PlaylistRequestHandler {
+            override suspend fun getPreviousNextVideos(target: Video, playlist: Playlist): PreviousNextVideos? {
+                if (target.id == "C") {
+                    entered.complete(Unit)
+                    kotlinx.coroutines.awaitCancellation()
+                }
+                return if (target.id == "A") PreviousNextVideos(null, vid("C", 1)) else null
+            }
+        }
+        player.queue.updateByMessage("setPlaylist", payload(videoIds = "A,C", videoId = "A"), Client.YT)
+        val next = launch { player.next() }
+        entered.await()
+
+        player.queue.updateByMessage("setPlaylist", payload(videoIds = "B", videoId = "B"), Client.YT)
+        next.join()
+
+        assertEquals("B", player.queue.current?.id)
+        assertTrue(player.calls.none { it.startsWith("play:") }, "next() plays nothing: ${player.calls}")
+    }
+
+    /** A pick made while the old track is still being stopped wins over the autoplay video that was about to play. */
+    @Test
+    fun aPickDuringTheStopBeforeAutoplayWins() = runBlocking {
+        val (player, _, _) = chain(AutoplayMode.ENABLED)
+        player.play(vid("A", 0, "L"))
+        player.calls.clear()
+        player.beforeStop = {
+            player.beforeStop = {}
+            player.queue.updateByMessage("setPlaylist", payload(videoIds = "X", videoId = "X"), Client.YT)
+        }
+
+        assertTrue(player.next(), "an overtaken load is not a failure")
+
+        assertEquals("X", player.queue.current?.id)
+        assertEquals(listOf("stop"), player.calls.toList())
     }
 
     // ---- unconditional clear hook (plan 03-04, CAST-06)
