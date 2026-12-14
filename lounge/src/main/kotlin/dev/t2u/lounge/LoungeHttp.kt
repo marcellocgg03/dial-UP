@@ -32,10 +32,12 @@ internal class LoungeHttp(private val http: OkHttpClient, private val log: Loung
         val started = System.nanoTime()
         try {
             val response = http.newCall(request).await()
-            log.http(request.method, request.url.encodedPath, response.code, (System.nanoTime() - started) / 1_000_000)
+            val ms = (System.nanoTime() - started) / 1_000_000
+            val error = if (response.isSuccessful) null else errorBody(response)
+            log.http(request.method, request.url.encodedPath, response.code, ms, error)
             return response
         } catch (e: IOException) {
-            log.http(request.method, request.url.encodedPath, -1, (System.nanoTime() - started) / 1_000_000)
+            log.http(request.method, request.url.encodedPath, -1, (System.nanoTime() - started) / 1_000_000, errorText(e))
             throw e
         }
     }
@@ -46,6 +48,31 @@ internal class LoungeHttp(private val http: OkHttpClient, private val log: Loung
         withContext(Dispatchers.IO) { String(r.body.bytes(), Charsets.UTF_8) }
     }
 }
+
+private val OWN_ADDRESS = Regex(""" from /\S+( \(port \d+\))?""")
+
+// enough for the reason an error answer gives, without a whole error page in the log
+private const val ERROR_BODY_BYTES = 200L
+
+/** The start of an error answer's body; the body stays readable. Null when it is empty or cannot be read. */
+internal suspend fun errorBody(response: Response): String? = withContext(Dispatchers.IO) {
+    try {
+        response.peekBody(ERROR_BODY_BYTES).string().trim().ifEmpty { null }
+    } catch (_: IOException) {
+        null
+    }
+}
+
+/**
+ * What a failed request threw, with its causes: the class names say whether it was DNS, a timeout or a closed connection.
+ * Coroutines can wrap an exception in a copy of itself, so a repeat is written once. A failed connect names the phone's own
+ * address, which can be a public one: the log is shared, so it is left out.
+ */
+internal fun errorText(e: IOException): String =
+    generateSequence<Throwable>(e) { it.cause }.take(3)
+        .map { "${it::class.simpleName}: ${OWN_ADDRESS.replace(it.message.orEmpty(), "")}" }
+        .distinct()
+        .joinToString(" < ")
 
 internal fun checkOk(response: Response, request: Request) {
     if (!response.isSuccessful) throw LoungeHttpException(response.code, request.url.encodedPath)

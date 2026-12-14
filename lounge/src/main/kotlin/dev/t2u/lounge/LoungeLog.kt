@@ -177,9 +177,13 @@ class LoungeLog(private val sink: EventSink, private val theme: String, private 
         }
     }
 
-    /** [path] has no query string: the query holds the lounge token, SID and gsessionid. */
-    fun http(method: String, path: String, status: Int, ms: Long) {
-        emit("lounge-http", mapOf("theme" to theme, "method" to method, "path" to path, "status" to status, "ms" to ms))
+    /**
+     * [path] has no query string: the query holds the lounge token, SID and gsessionid. [error] says why a request failed:
+     * the exception, or the start of the body of an error answer. It is redacted.
+     */
+    fun http(method: String, path: String, status: Int, ms: Long, error: String? = null) {
+        val fields = mapOf("theme" to theme, "method" to method, "path" to path, "status" to status, "ms" to ms)
+        emit("lounge-http", if (error == null) fields else fields + ("error" to clip(scrub(Redact.text(error)))))
     }
 
     fun session(what: String, vararg extra: Pair<String, Any?>) {
