@@ -74,6 +74,14 @@ class Playlist {
     var current: Video? = null
         private set
 
+    /**
+     * How many times the sender has changed which video to play. A load takes the number when it is asked for and does
+     * nothing when the number has moved on (Player.play).
+     */
+    @Volatile
+    var picks: Int = 0
+        private set
+
     @Volatile
     private var previousVideo: Video? = null
 
@@ -140,6 +148,7 @@ class Playlist {
     /** A message without listId: the queue is emptied (not reset, the refresh and autoplay stay as they are). */
     private fun clearQueue() {
         id = null
+        if (current != null) picks++
         current = null
         nextVideo = null
         previousVideo = null
@@ -150,6 +159,7 @@ class Playlist {
     private fun applySet(payload: JsonObject, client: Client?, playlistId: String) {
         val currentIndex = payload["currentIndex"]
         val videoId = payload["videoId"]
+        val old = current
         current = if (currentIndex.isTruthy() && videoId.isTruthy()) {
             Video(
                 id = videoId.text(),
@@ -164,6 +174,7 @@ class Playlist {
         } else {
             null
         }
+        if (old?.id != current?.id || old?.context?.index != current?.context?.index) picks++
     }
 
     private fun applyUpdate(payload: JsonObject, playlistId: String) {

@@ -239,7 +239,9 @@ class YouTubeCastReceiverTest {
         assertEquals("running", r.status)
     }
 
-    private fun recordedVideoOf(file: String): String = recordedMessages(file).first { it.name == "setPlaylist" }.payload.let {
+    // The recording picks a second video right after the first. The first may be skipped (the newest choice wins), so
+    // only the last one is sure to play.
+    private fun recordedVideoOf(file: String): String = recordedMessages(file).last { it.name == "setPlaylist" }.payload.let {
         ((it as JsonObject)["videoId"] as JsonPrimitive).content
     }
 
@@ -316,10 +318,8 @@ class YouTubeCastReceiverTest {
         failing.failAdvertise = false
         r.rebindDial("127.0.0.1")
         assertFalse(r.dialMissing())
-        assertEquals(200, http.send(
-            HttpRequest.newBuilder(URI("http://127.0.0.1:$port/ytcr/ssdp/device-desc.xml")).GET().build(),
-            HttpResponse.BodyHandlers.ofString(),
-        ).statusCode())
+        val description = HttpRequest.newBuilder(URI("http://127.0.0.1:$port/ytcr/ssdp/device-desc.xml")).GET().build()
+        assertEquals(200, http.send(description, HttpResponse.BodyHandlers.ofString()).statusCode())
     }
 
     @Test

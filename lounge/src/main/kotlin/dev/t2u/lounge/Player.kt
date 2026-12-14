@@ -185,9 +185,15 @@ abstract class Player {
     /**
      * Reports LOADING, calls doPlay, then reports PLAYING (or STOPPED when doPlay fails, so the
      * sender does not keep a loading spinner). A doPlay that throws counts as a failure.
+     *
+     * [pick] is [Playlist.picks] when the load was asked for. When the sender has picked another video since (while this
+     * load waited its turn, a lookup or the stop of the old track), it does nothing and leaves the queue to that pick,
+     * which has its own load. That is true, not a failure: a caller that reads false stops the speaker.
      */
-    suspend fun play(video: Video, position: Double = 0.0, aid: Int? = null): Boolean {
+    suspend fun play(video: Video, position: Double = 0.0, aid: Int? = null, pick: Int = queue.picks): Boolean {
+        if (pick != queue.picks) return overtaken(video)
         if (status == PlayerStatus.PLAYING) stop()
+        if (pick != queue.picks) return overtaken(video)
         log("play", "video" to video.id, "position" to position)
         val hop = queue.setAsCurrent(video)
         setStatusAndEmit(PlayerStatus.LOADING, aid)
@@ -211,6 +217,11 @@ abstract class Player {
             setStatusAndEmit(null, aid)
         }
         return result
+    }
+
+    private fun overtaken(video: Video): Boolean {
+        log("playOvertaken", "video" to video.id)
+        return true
     }
 
     /** Pauses; false without calling doPause when nothing is playing. */
@@ -298,13 +309,14 @@ abstract class Player {
             return false
         }
         log("next")
+        val pick = queue.picks
         val nextVideo = queue.next()
         if (nextVideo == null) {
             if (autoplayMode == AutoplayMode.ENABLED) {
                 val autoplayVideo = queue.autoplay
                 if (autoplayVideo != null) {
                     log("autoplay", "video" to autoplayVideo.id)
-                    return play(autoplayVideo, 0.0, aid)
+                    return play(autoplayVideo, 0.0, aid, pick)
                 }
                 log("noAutoplayVideo")
             } else {
@@ -313,7 +325,7 @@ abstract class Player {
             stop(aid)
             return false
         }
-        return play(nextVideo)
+        return play(nextVideo, pick = pick)
     }
 
     /** Plays the previous queued video; stops and returns false when there is none. */
@@ -323,13 +335,14 @@ abstract class Player {
             return false
         }
         log("previous")
+        val pick = queue.picks
         val previousVideo = queue.previous()
         if (previousVideo == null) {
             log("noPreviousVideo")
             stop(aid)
             return false
         }
-        return play(previousVideo, 0.0, aid)
+        return play(previousVideo, 0.0, aid, pick)
     }
 
     /** Sends the volume to the speaker (level 0 when muting with zeroVolumeLevelOnMute) and reports the new state. */

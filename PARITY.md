@@ -293,6 +293,8 @@ Deliberate differences from the Node code, each with its reason. Filled during t
 
 107. **A sender that is lost does not leave an idle cast behind (extends adaptations 53 and 62).** A sender that a fresh bind session does not list has 5 minutes to appear in a later status or send a command; then it is dropped as an implicit disconnect. A cast whose senders are all lost keeps playing, but after 5 minutes paused or stopped it is ended and the speaker and card are emptied, whatever the clear setting (`EndReason.SENDER_LOST`). With the clear setting on, a playing cast ends the same way after those 5 minutes. Node does neither. Reason: after an overnight re-bind the phone was not in the new session, and the card still showed a cast that YouTube could no longer control (device log, 2026-12-08). Tests: `YouTubeAppTest`, `EndReasonTest`.
 
+108. **A load that a newer pick has overtaken does nothing.** yt-cast-receiver's `play` sets the queue's current video to whatever it was asked to load, so a load for an older pick that starts or finishes its `stop` after a newer `setPlaylist` puts the older video back, and the newer one can be lost. Here the queue counts the picks, a load takes the number when it is asked for, and `play` does nothing when the number has moved on (`PlayerTest`).
+
 ## (e) Licence notices
 
 - **tube2upnp** (the Node project this app is ported from): GPL-3.0-only. This repository is a derivative work and is released under GPL-3.0-only.
