@@ -71,6 +71,15 @@ class FakeLoungeServer : AutoCloseable {
     /** screenIds that get 400 from get_lounge_token_batch. */
     val refuseTokenFor: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
+    /** screenIds whose tokens are accepted by get_lounge_token_batch but refused (403) by the bind init POST. */
+    val refuseBindFor: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /** When set, the bind init POST answers 403 for every screen. */
+    @Volatile
+    var refuseAllBinds: Boolean = false
+
+    private val tokenScreen = ConcurrentHashMap<String, String>()
+
     /** When set, get_lounge_token_batch answers 400 for every screen. */
     @Volatile
     var refuseAllTokens: Boolean = false
@@ -183,7 +192,10 @@ class FakeLoungeServer : AutoCloseable {
                 post {
                     val form = record(call)
                     val theme = call.request.queryParametersFirst("theme") ?: "cl"
-                    if ((form["count"] ?: "0") == "0") {
+                    val screen = tokenScreen[call.request.queryParametersFirst("loungeIdToken")]
+                    if ((form["count"] ?: "0") == "0" && (refuseAllBinds || screen in refuseBindFor)) {
+                        call.respondText("Invalid or missing screen id secret.", PLAIN, HttpStatusCode.Forbidden)
+                    } else if ((form["count"] ?: "0") == "0") {
                         call.respondText(handshake(theme), PLAIN)
                     } else if (failNextSends.getAndUpdate { if (it > 0) it - 1 else it } > 0) {
                         call.respondText("", PLAIN, HttpStatusCode.InternalServerError)
@@ -252,6 +264,7 @@ class FakeLoungeServer : AutoCloseable {
         val tpl = Json.parseToJsonElement(fixture("token-batch.json")).jsonObject["screens"]!!.jsonArray[0].jsonObject
         val fresh = "SECRETtokenF${freshCounter.incrementAndGet()}X".padEnd(24, '0')
         secrets.add(fresh)
+        tokenScreen[fresh] = requested
         val screen = JsonObject(
             tpl.mapValues { (k, v) ->
                 when (k) {

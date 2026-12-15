@@ -146,18 +146,26 @@ class Session(
      */
     private suspend fun establish(screenFromStore: Boolean) {
         if (screenId == null) screenId = api.generateScreenId()
+        var replaceable = screenFromStore
         val token = try {
             api.getLoungeToken(screenId)
         } catch (e: IOException) {
-            if (!screenFromStore || !refusesStoredScreen(e)) throw e
+            rethrowUnlessRefused(e, replaceable)
             // the token service refused the stored screen id: use a fresh one once
-            screenId = api.generateScreenId()
-            api.getLoungeToken(screenId)
+            replaceable = false
+            freshScreenToken()
         }
-        bind.updateWithLoungeToken(token.token)
-        registerSecrets()
-        startRefreshTimer(token.refreshIntervalMs ?: LoungeConstants.TOKEN_REFRESH_FALLBACK_MS)
-        for (message in api.getInitSessionMessages()) {
+        applyToken(token)
+        val initMessages = try {
+            api.getInitSessionMessages()
+        } catch (e: IOException) {
+            rethrowUnlessRefused(e, replaceable)
+            // the token service took the stored screen id but the bind refused it (12-14: HTTP 403 "Invalid or missing screen id
+            // secret" on every retry): use a fresh one once
+            applyToken(freshScreenToken())
+            api.getInitSessionMessages()
+        }
+        for (message in initMessages) {
             if (message.name == "c" || message.name == "S") {
                 bind.updateWithMessage(message)
             } else if (message.name == "loungeStatus") {
@@ -177,6 +185,21 @@ class Session(
         // test that the RPC query can be built before connecting
         bind.toQueryString(BindType.RPC)
         rpcLongPoll.start()
+    }
+
+    private fun rethrowUnlessRefused(e: IOException, replaceable: Boolean) {
+        if (!replaceable || !refusesStoredScreen(e)) throw e
+    }
+
+    private suspend fun freshScreenToken(): LoungeToken {
+        screenId = api.generateScreenId()
+        return api.getLoungeToken(screenId)
+    }
+
+    private fun applyToken(token: LoungeToken) {
+        bind.updateWithLoungeToken(token.token)
+        registerSecrets()
+        startRefreshTimer(token.refreshIntervalMs ?: LoungeConstants.TOKEN_REFRESH_FALLBACK_MS)
     }
 
     /**

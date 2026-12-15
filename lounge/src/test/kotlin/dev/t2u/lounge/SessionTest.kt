@@ -570,6 +570,29 @@ class SessionTest {
     }
 
     @Test
+    fun aStoredScreenIdTheBindRefusesIsReplacedOnce() = run {
+        val store = MemoryStore()
+        val refused = "STOREDSCREEN00000000003"
+        store.set(StoreKeys.mdxContext("cl"), JsonObject(mapOf("deviceId" to JsonPrimitive("dev-x"), "screenId" to JsonPrimitive(refused))))
+        fake.refuseBindFor.add(refused)
+        val s = session(store)
+        s.begin()
+        assertEquals(1, count("generate_screen_id"))
+        assertEquals(2, count("get_lounge_token_batch"))
+        assertTrue(s.screenId != refused)
+        assertEquals(SessionStatus.RUNNING, s.status)
+        assertEquals(s.screenId, (store.get(StoreKeys.mdxContext("cl")) as JsonObject)["screenId"]?.let { (it as JsonPrimitive).content })
+    }
+
+    @Test
+    fun aFreshScreenIdTheBindRefusesEndsTheSession() = run<Unit> {
+        fake.refuseAllBinds = true
+        val s = session(MemoryStore())
+        assertFailsWith<SessionException> { s.begin() }
+        assertEquals(1, count("generate_screen_id"))
+    }
+
+    @Test
     fun aTokenTimeoutKeepsTheStoredScreenId() = run<Unit> {
         val stored = "STOREDSCREEN00000000002"
         val seeded = JsonObject(mapOf("deviceId" to JsonPrimitive("dev-x"), "screenId" to JsonPrimitive(stored)))
