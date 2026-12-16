@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.4
+
+### Fixed
+
+- **Speakers show up again.** Since mid-December YouTube refuses a screen id without its secret (HTTP 403 "Invalid or missing screen id secret"), so no speaker could start and the app listed none. The app now asks for the secret, stores it with the screen id and sends it with every bind and pairing-code request. A saved screen id without a secret is replaced; phones paired to it may need to pair again. Tried on a phone: all five speakers start. A cast was not tried.
+
 ## 1.3.3
 
 ### Fixed

@@ -114,8 +114,11 @@ class Session(
             if (stored != null) {
                 bind.updateWithMdxContext((stored["deviceId"] as? JsonPrimitive)?.contentOrNull)
                 val sid = (stored["screenId"] as? JsonPrimitive)?.contentOrNull
-                if (!sid.isNullOrEmpty()) {
+                val secret = (stored["screenIdSecret"] as? JsonPrimitive)?.contentOrNull
+                // a stored screen id without its secret is no use since 2026-12 (the bind answers 403): a new one is made
+                if (!sid.isNullOrEmpty() && !secret.isNullOrEmpty()) {
                     screenId = sid
+                    bind.screenIdSecret = secret
                     screenFromStore = true
                 }
             }
@@ -126,7 +129,13 @@ class Session(
             try {
                 dataStore.set(
                     storageKey,
-                    JsonObject(mapOf("deviceId" to JsonPrimitive(bind.id), "screenId" to JsonPrimitive(screenId))),
+                    JsonObject(
+                        buildMap {
+                            put("deviceId", JsonPrimitive(bind.id))
+                            put("screenId", JsonPrimitive(screenId))
+                            bind.screenIdSecret?.let { put("screenIdSecret", JsonPrimitive(it)) }
+                        },
+                    ),
                 )
             } catch (e: Exception) {
                 e.rethrowIfCancellation()
@@ -145,13 +154,13 @@ class Session(
      * A stored screen id is replaced only after the token service refused it with a 4xx; any other failure ends the attempt with the id kept.
      */
     private suspend fun establish(screenFromStore: Boolean) {
-        if (screenId == null) screenId = api.generateScreenId()
+        if (screenId == null) newScreen()
         val token = try {
             api.getLoungeToken(screenId)
         } catch (e: IOException) {
             if (!screenFromStore || !refusesStoredScreen(e)) throw e
             // the token service refused the stored screen id: use a fresh one once
-            screenId = api.generateScreenId()
+            newScreen()
             api.getLoungeToken(screenId)
         }
         bind.updateWithLoungeToken(token.token)
@@ -177,6 +186,12 @@ class Session(
         // test that the RPC query can be built before connecting
         bind.toQueryString(BindType.RPC)
         rpcLongPoll.start()
+    }
+
+    private suspend fun newScreen() {
+        val screen = api.generateScreenId()
+        screenId = screen.id
+        bind.screenIdSecret = screen.secret
     }
 
     /**

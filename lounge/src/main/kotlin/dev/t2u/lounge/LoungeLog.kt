@@ -21,7 +21,7 @@ import java.util.concurrent.atomic.AtomicInteger
 object Redact {
     /** Keys whose string values are secrets (JSON keys, form fields and query parameters). */
     private val SECRET_KEYS = setOf(
-        "loungeToken", "loungeIdToken", "SID", "gsessionid", "screenId", "screen_id", "screen_ids",
+        "loungeToken", "loungeIdToken", "SID", "gsessionid", "screenId", "screen_id", "screen_ids", "screenIdSecret",
         "deviceId", "device_id", "id", "pairingCode", "pairing_code", "zx",
         "user", "userAvatarUri", "obfuscatedGaiaId", "ownerObfuscatedGaiaId", "ctt",
         // opaque per-session values found in recorded traffic

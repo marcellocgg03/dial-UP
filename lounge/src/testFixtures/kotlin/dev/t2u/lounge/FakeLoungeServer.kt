@@ -71,6 +71,15 @@ class FakeLoungeServer : AutoCloseable {
     /** screenIds that get 400 from get_lounge_token_batch. */
     val refuseTokenFor: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
+    /** The secret the server issued for [screenId]; a test that seeds a stored screen id stores this with it. */
+    fun secretFor(screenId: String): String = "SECRET-$screenId"
+
+    /** When set (the default, as the server since 2026-12), a bind init without the screen id's secret answers 403. */
+    @Volatile
+    var requireScreenSecret: Boolean = true
+
+    private val tokenScreen = ConcurrentHashMap<String, String>()
+
     /** When set, get_lounge_token_batch answers 400 for every screen. */
     @Volatile
     var refuseAllTokens: Boolean = false
@@ -144,16 +153,7 @@ class FakeLoungeServer : AutoCloseable {
 
     private fun Application.routes() {
         routing {
-            get("/api/lounge/pairing/generate_screen_id") {
-                record(call)
-                val n = screenIdCalls.incrementAndGet()
-                val text = when (n) {
-                    1 -> fixture("generate-screen-id.txt")
-                    2 -> fixture("generate-screen-id-2.txt")
-                    else -> "R-screen-$n"
-                }
-                call.respondText(substitute(text).trim(), PLAIN)
-            }
+            get("/api/lounge/pairing/generate_screen_id") { generateScreenId(call) }
             post("/api/lounge/pairing/get_lounge_token_batch") {
                 val form = record(call)
                 val requested = form["screen_ids"] ?: ""
@@ -183,7 +183,10 @@ class FakeLoungeServer : AutoCloseable {
                 post {
                     val form = record(call)
                     val theme = call.request.queryParametersFirst("theme") ?: "cl"
-                    if ((form["count"] ?: "0") == "0") {
+                    val screen = tokenScreen[call.request.queryParametersFirst("loungeIdToken")]
+                    if ((form["count"] ?: "0") == "0" && bindRefused(call, screen)) {
+                        call.respondText("Invalid or missing screen id secret.", PLAIN, HttpStatusCode.Forbidden)
+                    } else if ((form["count"] ?: "0") == "0") {
                         call.respondText(handshake(theme), PLAIN)
                     } else if (failNextSends.getAndUpdate { if (it > 0) it - 1 else it } > 0) {
                         call.respondText("", PLAIN, HttpStatusCode.InternalServerError)
@@ -196,6 +199,26 @@ class FakeLoungeServer : AutoCloseable {
             }
         }
     }
+
+    private suspend fun generateScreenId(call: ApplicationCall) {
+        record(call)
+        val n = screenIdCalls.incrementAndGet()
+        val text = when (n) {
+            1 -> fixture("generate-screen-id.txt")
+            2 -> fixture("generate-screen-id-2.txt")
+            else -> "R-screen-$n"
+        }
+        val id = substitute(text).trim()
+        // like the server since 2026-12: JSON with a secret when asked for one, the old plain id otherwise
+        if (call.request.queryParametersFirst("enable_screen_id_secret_generation") == "true") {
+            call.respondText("""{"screenId":"$id","screenIdSecret":"${secretFor(id)}"}""", ContentType.Application.Json)
+        } else {
+            call.respondText(id, PLAIN)
+        }
+    }
+
+    private fun bindRefused(call: ApplicationCall, screen: String?): Boolean =
+        requireScreenSecret && call.request.queryParametersFirst("screenIdSecret") != screen?.let(::secretFor)
 
     private suspend fun rpc(call: ApplicationCall, theme: String) {
         val refused = refuseNextRpc.getAndUpdate { if (it > 0) it - 1 else it } > 0
@@ -252,6 +275,7 @@ class FakeLoungeServer : AutoCloseable {
         val tpl = Json.parseToJsonElement(fixture("token-batch.json")).jsonObject["screens"]!!.jsonArray[0].jsonObject
         val fresh = "SECRETtokenF${freshCounter.incrementAndGet()}X".padEnd(24, '0')
         secrets.add(fresh)
+        tokenScreen[fresh] = requested
         val screen = JsonObject(
             tpl.mapValues { (k, v) ->
                 when (k) {
