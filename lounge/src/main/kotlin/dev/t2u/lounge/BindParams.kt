@@ -61,13 +61,18 @@ class BindParams(
     private var sid: String? = null
     private var gsessionid: String? = null
 
+    /** The secret of the screen id, sent with every bind since 2026-12 (the server answers 403 without it); null for none. */
+    @get:Synchronized
+    @set:Synchronized
+    var screenIdSecret: String? = null
+
     /** The lounge token the last token request returned; null before the first one and after [reset]. */
     @Synchronized
     fun loungeToken(): String? = loungeIdToken
 
     /** The credential values currently held, so the logger can scrub them from any text. */
     @Synchronized
-    fun secrets(): List<String> = listOfNotNull(id, loungeIdToken, sid, gsessionid)
+    fun secrets(): List<String> = listOfNotNull(id, loungeIdToken, sid, gsessionid, screenIdSecret)
 
     @Synchronized
     fun reset() {
@@ -134,6 +139,10 @@ class BindParams(
         params["v"] = v
         params["zx"] = generateZx()
         params["t"] = t
+        screenIdSecret?.let {
+            params["screenIdSecret"] = it
+            params["enforce_screen_id_secret_validation"] = "true"
+        }
         when (type) {
             BindType.INIT_SESSION -> {
                 params["deviceInfo"] = deviceInfo

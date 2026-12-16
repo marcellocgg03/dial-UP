@@ -74,6 +74,13 @@ class FakeLoungeServer : AutoCloseable {
     /** screenIds whose tokens are accepted by get_lounge_token_batch but refused (403) by the bind init POST. */
     val refuseBindFor: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
+    /** The secret the server issued for [screenId]; a test that seeds a stored screen id stores this with it. */
+    fun secretFor(screenId: String): String = "SECRET-$screenId"
+
+    /** When set (the default, as the server since 2026-12), a bind init without the screen id's secret answers 403. */
+    @Volatile
+    var requireScreenSecret: Boolean = true
+
     /** When set, the bind init POST answers 403 for every screen. */
     @Volatile
     var refuseAllBinds: Boolean = false
@@ -153,16 +160,7 @@ class FakeLoungeServer : AutoCloseable {
 
     private fun Application.routes() {
         routing {
-            get("/api/lounge/pairing/generate_screen_id") {
-                record(call)
-                val n = screenIdCalls.incrementAndGet()
-                val text = when (n) {
-                    1 -> fixture("generate-screen-id.txt")
-                    2 -> fixture("generate-screen-id-2.txt")
-                    else -> "R-screen-$n"
-                }
-                call.respondText(substitute(text).trim(), PLAIN)
-            }
+            get("/api/lounge/pairing/generate_screen_id") { generateScreenId(call) }
             post("/api/lounge/pairing/get_lounge_token_batch") {
                 val form = record(call)
                 val requested = form["screen_ids"] ?: ""
@@ -193,7 +191,7 @@ class FakeLoungeServer : AutoCloseable {
                     val form = record(call)
                     val theme = call.request.queryParametersFirst("theme") ?: "cl"
                     val screen = tokenScreen[call.request.queryParametersFirst("loungeIdToken")]
-                    if ((form["count"] ?: "0") == "0" && (refuseAllBinds || screen in refuseBindFor)) {
+                    if ((form["count"] ?: "0") == "0" && bindRefused(call, screen)) {
                         call.respondText("Invalid or missing screen id secret.", PLAIN, HttpStatusCode.Forbidden)
                     } else if ((form["count"] ?: "0") == "0") {
                         call.respondText(handshake(theme), PLAIN)
@@ -207,6 +205,28 @@ class FakeLoungeServer : AutoCloseable {
                 }
             }
         }
+    }
+
+    private suspend fun generateScreenId(call: ApplicationCall) {
+        record(call)
+        val n = screenIdCalls.incrementAndGet()
+        val text = when (n) {
+            1 -> fixture("generate-screen-id.txt")
+            2 -> fixture("generate-screen-id-2.txt")
+            else -> "R-screen-$n"
+        }
+        val id = substitute(text).trim()
+        // like the server since 2026-12: JSON with a secret when asked for one, the old plain id otherwise
+        if (call.request.queryParametersFirst("enable_screen_id_secret_generation") == "true") {
+            call.respondText("""{"screenId":"$id","screenIdSecret":"${secretFor(id)}"}""", ContentType.Application.Json)
+        } else {
+            call.respondText(id, PLAIN)
+        }
+    }
+
+    private fun bindRefused(call: ApplicationCall, screen: String?): Boolean {
+        if (refuseAllBinds || screen in refuseBindFor) return true
+        return requireScreenSecret && call.request.queryParametersFirst("screenIdSecret") != screen?.let(::secretFor)
     }
 
     private suspend fun rpc(call: ApplicationCall, theme: String) {
