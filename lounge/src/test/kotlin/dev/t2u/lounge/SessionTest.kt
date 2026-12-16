@@ -556,10 +556,47 @@ class SessionTest {
     }
 
     @Test
+    fun everyBindCarriesTheScreenIdSecret() = run {
+        val s = session(MemoryStore())
+        s.begin()
+        val binds = fake.requests.filter { it.path.endsWith("bc/bind") }
+        assertTrue(binds.isNotEmpty())
+        val secret = fake.secretFor(checkNotNull(s.screenId))
+        for (bind in binds) {
+            assertEquals(secret, bind.query["screenIdSecret"], "${bind.method} bind has no secret")
+            assertEquals("true", bind.query["enforce_screen_id_secret_validation"])
+        }
+        assertEquals("true", fake.requests.first { it.path.endsWith("generate_screen_id") }.query["enable_screen_id_secret_generation"])
+    }
+
+    @Test
+    fun theScreenIdSecretIsStoredWithTheScreenId() = run {
+        val store = MemoryStore()
+        val s = session(store)
+        s.begin()
+        val stored = store.get(StoreKeys.mdxContext("cl")) as JsonObject
+        assertEquals(fake.secretFor(checkNotNull(s.screenId)), (stored["screenIdSecret"] as JsonPrimitive).content)
+    }
+
+    @Test
+    fun aStoredScreenIdWithoutASecretIsReplacedBeforeAnyBind() = run {
+        val store = MemoryStore()
+        val old = "STOREDSCREEN00000000004"
+        store.set(StoreKeys.mdxContext("cl"), JsonObject(mapOf("deviceId" to JsonPrimitive("dev-x"), "screenId" to JsonPrimitive(old))))
+        val s = session(store)
+        s.begin()
+        assertEquals(1, count("generate_screen_id"))
+        assertEquals(0, count("get_lounge_token_batch").let { n -> fake.requests.count { it.form["screen_ids"] == old } })
+        assertTrue(s.screenId != old)
+        assertEquals("dev-x", s.deviceId)
+        assertEquals(SessionStatus.RUNNING, s.status)
+    }
+
+    @Test
     fun aStoredScreenIdTheTokenServiceRefusesIsReplacedOnce() = run {
         val store = MemoryStore()
         val refused = "STOREDSCREEN00000000001"
-        store.set(StoreKeys.mdxContext("cl"), JsonObject(mapOf("deviceId" to JsonPrimitive("dev-x"), "screenId" to JsonPrimitive(refused))))
+        store.set(StoreKeys.mdxContext("cl"), JsonObject(mapOf("deviceId" to JsonPrimitive("dev-x"), "screenId" to JsonPrimitive(refused), "screenIdSecret" to JsonPrimitive(fake.secretFor(refused)))))
         fake.refuseTokenFor.add(refused)
         val s = session(store)
         s.begin()
@@ -573,7 +610,7 @@ class SessionTest {
     fun aStoredScreenIdTheBindRefusesIsReplacedOnce() = run {
         val store = MemoryStore()
         val refused = "STOREDSCREEN00000000003"
-        store.set(StoreKeys.mdxContext("cl"), JsonObject(mapOf("deviceId" to JsonPrimitive("dev-x"), "screenId" to JsonPrimitive(refused))))
+        store.set(StoreKeys.mdxContext("cl"), JsonObject(mapOf("deviceId" to JsonPrimitive("dev-x"), "screenId" to JsonPrimitive(refused), "screenIdSecret" to JsonPrimitive(fake.secretFor(refused)))))
         fake.refuseBindFor.add(refused)
         val s = session(store)
         s.begin()
@@ -595,7 +632,7 @@ class SessionTest {
     @Test
     fun aTokenTimeoutKeepsTheStoredScreenId() = run<Unit> {
         val stored = "STOREDSCREEN00000000002"
-        val seeded = JsonObject(mapOf("deviceId" to JsonPrimitive("dev-x"), "screenId" to JsonPrimitive(stored)))
+        val seeded = JsonObject(mapOf("deviceId" to JsonPrimitive("dev-x"), "screenId" to JsonPrimitive(stored), "screenIdSecret" to JsonPrimitive(fake.secretFor(stored))))
         val store = MemoryStore()
         store.set(StoreKeys.mdxContext("cl"), seeded)
         val http = lanHttpClient().newBuilder().addInterceptor { chain ->
@@ -614,7 +651,7 @@ class SessionTest {
     private fun seededStore(screenId: String = storedScreenId): MemoryStore {
         val store = MemoryStore()
         store.map[StoreKeys.mdxContext("cl")] =
-            JsonObject(mapOf("deviceId" to JsonPrimitive("dev-x"), "screenId" to JsonPrimitive(screenId)))
+            JsonObject(mapOf("deviceId" to JsonPrimitive("dev-x"), "screenId" to JsonPrimitive(screenId), "screenIdSecret" to JsonPrimitive(fake.secretFor(screenId))))
         return store
     }
 
@@ -887,7 +924,7 @@ class SessionTest {
         s.registerPairingCode("ABC123")
         val post = fake.requests.last { it.path.endsWith("register_pairing_code") }
         assertEquals(
-            listOf("access_type" to "permanent", "app" to "ytcr", "pairing_code" to "ABC123", "screen_id" to s.screenId!!, "screen_name" to "T2U test", "device_id" to s.deviceId),
+            listOf("access_type" to "permanent", "app" to "ytcr", "pairing_code" to "ABC123", "screen_id" to s.screenId!!, "screen_name" to "T2U test", "device_id" to s.deviceId, "screenIdSecret" to fake.secretFor(s.screenId!!), "enforce_screen_id_secret_validation" to "true"),
             post.form.toList(),
         )
         fake.refusePairing = true
@@ -902,7 +939,10 @@ class SessionTest {
         assertEquals("123456789012", s.requestPairingCode())
         val post = fake.requests.last { it.path.endsWith("get_pairing_code") }
         assertEquals("pair", post.query["ctx"])
-        assertEquals(listOf("access_type", "app", "lounge_token", "screen_id", "screen_name", "device_id"), post.form.keys.toList())
+        assertEquals(
+            listOf("access_type", "app", "lounge_token", "screen_id", "screen_name", "device_id", "screenIdSecret", "enforce_screen_id_secret_validation"),
+            post.form.keys.toList(),
+        )
         assertEquals(s.screenId, post.form["screen_id"])
         assertEquals(s.deviceId, post.form["device_id"])
         assertTrue(!post.form["lounge_token"].isNullOrEmpty())

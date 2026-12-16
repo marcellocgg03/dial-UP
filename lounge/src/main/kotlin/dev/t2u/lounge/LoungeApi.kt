@@ -11,6 +11,9 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.longOrNull
 import java.io.IOException
 
+/** A screen id and its secret; the secret is null when the server answered the old plain-text id. */
+internal class ScreenIdentity(val id: String, val secret: String?)
+
 internal class LoungeToken(val token: String, val refreshIntervalMs: Long?)
 
 internal class LoungeApi(
@@ -20,10 +23,26 @@ internal class LoungeApi(
     private val log: LoungeLog,
     private val screenName: String,
 ) {
-    suspend fun generateScreenId(): String {
-        val id = loungeHttp.fetchText(loungeRequest(endpoints.generateScreenId).build()).trim()
-        if (id.isEmpty()) throw IOException("generate_screen_id returned an empty body")
-        return id
+    /**
+     * Asks for a screen id with its secret. Since 2026-12 the server refuses a bind for a screen id without the secret
+     * (403 "Invalid or missing screen id secret"); without the flag it still answers the old plain-text id.
+     */
+    suspend fun generateScreenId(): ScreenIdentity {
+        val request = loungeRequest(endpoints.generateScreenId + "?enable_screen_id_secret_generation=true").build()
+        val body = loungeHttp.fetchText(request).trim()
+        if (body.isEmpty()) throw IOException("generate_screen_id returned an empty body")
+        return if (body.startsWith("{")) parseScreenIdentity(body) else ScreenIdentity(body, null)
+    }
+
+    private fun parseScreenIdentity(body: String): ScreenIdentity {
+        val json = try {
+            Json.parseToJsonElement(body).jsonObject
+        } catch (e: Exception) {
+            throw IOException("generate_screen_id data error")
+        }
+        val id = (json["screenId"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotEmpty() }
+            ?: throw IOException("generate_screen_id data error")
+        return ScreenIdentity(id, (json["screenIdSecret"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotEmpty() })
     }
 
     suspend fun getLoungeToken(screenId: String?): LoungeToken {
@@ -57,6 +76,11 @@ internal class LoungeApi(
         return messages
     }
 
+    /** The form fields that carry the screen id secret; none when the screen has no secret. */
+    private fun secretFields(): List<Pair<String, String>> = bind.screenIdSecret?.let {
+        listOf("screenIdSecret" to it, "enforce_screen_id_secret_validation" to "true")
+    }.orEmpty()
+
     /** Registers a TV pairing code with the screen [screenId] (Session.js registerPairingCode). Never logs the code. */
     suspend fun registerPairingCode(screenId: String?, code: String) {
         val screen = screenId ?: throw IncompleteLoungeDataException("Missing data required to register pairing code", listOf("screenId"))
@@ -70,7 +94,7 @@ internal class LoungeApi(
                 "screen_id" to screen,
                 "screen_name" to screenName,
                 "device_id" to bind.id,
-            ),
+            ) + secretFields(),
         )
         loungeHttp.execute(request).use { checkOk(it, request) }
     }
@@ -93,7 +117,7 @@ internal class LoungeApi(
                 "screen_id" to screen,
                 "screen_name" to screenName,
                 "device_id" to bind.id,
-            ),
+            ) + secretFields(),
         )
         val code = loungeHttp.fetchText(request).trim()
         // a captive portal or an error page can answer 200: a code is short and has no markup or spaces

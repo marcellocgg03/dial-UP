@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- **Speakers show up again.** Since mid-December YouTube refuses a screen id without its secret (HTTP 403 "Invalid or missing screen id secret"), so no speaker could start and the app listed none. The app now asks for the secret, stores it with the screen id and sends it with every bind and pairing-code request. A saved screen id without a secret is replaced; phones paired to it may need to pair again. Tried on a phone: all five speakers start.
 - **A YouTube Music session the server refuses is replaced instead of retried forever.** On 12-14 the server took the saved screen id for a token but refused it at bind (HTTP 403), so the session ended, the cast was cleared, and every retry failed the same way. A saved id the bind refuses is now replaced once, like one the token service refuses. Tested with JVM tests; not tried on a phone.
 - **A video picked right after another is no longer ignored:** the older one's load could take its place. A pick made while Next was loading no longer loads twice.
 - **The audio converter no longer connects to YouTube without checking the server's certificate.** When the app's own relay failed, ffmpeg fetched the stream address itself, and the bundled ffmpeg does not check certificates. All network reads now go through the relay, with a fresh lookup as the second try and the yt-dlp download as the last. YouTube live streams, never tested, may not play. Tested with JVM tests; not tried on a phone.
