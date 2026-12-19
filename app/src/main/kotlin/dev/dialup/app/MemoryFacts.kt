@@ -82,3 +82,15 @@ fun trimLevelName(level: Int): String = when (level) {
     80 -> "COMPLETE"
     else -> level.toString()
 }
+
+/**
+ * The process and phone state a heartbeat carries so a system kill can be read against it: how the system ranks this process
+ * ([importance], 125 is a foreground service, 300 a plain service, 400 cached), the phone's power-saver flag, and whether it
+ * charges ([charging], null when unknown) at [batteryPct] percent (null or outside 0 to 100 is left out).
+ */
+fun processStateFields(importance: Int, powerSave: Boolean, charging: Boolean?, batteryPct: Int?): Map<String, Any?> = buildMap {
+    put("procImportance", importance)
+    put("powerSave", powerSave)
+    if (charging != null) put("charging", charging)
+    if (batteryPct != null && batteryPct in 0..100) put("batteryPct", batteryPct)
+}

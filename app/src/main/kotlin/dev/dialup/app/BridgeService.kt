@@ -394,7 +394,22 @@ class BridgeService : Service(), SpikeHost {
             "uptimeMillis" to SystemClock.uptimeMillis(),
             "standbyBucket" to standbyBucket(),
             "casting" to casting,
-        ) + memoryHeartbeatFields() + cpuHeartbeatFields()
+        ) + memoryHeartbeatFields() + processStateHeartbeatFields(power) + cpuHeartbeatFields()
+    }
+
+    /** How the system ranks this process, and the phone's power-saver and charge state; empty when they cannot be read. */
+    private fun processStateHeartbeatFields(power: PowerManager): Map<String, Any?> = try {
+        val me = ActivityManager.RunningAppProcessInfo()
+        ActivityManager.getMyMemoryState(me)
+        val battery = getSystemService(android.os.BatteryManager::class.java)
+        processStateFields(
+            importance = me.importance,
+            powerSave = power.isPowerSaveMode,
+            charging = battery?.isCharging,
+            batteryPct = battery?.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY),
+        )
+    } catch (_: Throwable) {
+        emptyMap()
     }
 
     private val cpuSampler = CpuSampler(runCatching { Os.sysconf(OsConstants._SC_CLK_TCK) }.getOrDefault(0L))
