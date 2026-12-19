@@ -54,4 +54,20 @@ class MemoryFactsTest {
         assertEquals("COMPLETE", trimLevelName(80))
         assertEquals("7", trimLevelName(7))
     }
+
+    @Test
+    fun theHeartbeatCarriesHowTheSystemRanksTheProcessAndThePowerState() {
+        assertEquals(
+            mapOf("procImportance" to 125, "powerSave" to false, "charging" to true, "batteryPct" to 80),
+            processStateFields(125, powerSave = false, charging = true, batteryPct = 80),
+        )
+    }
+
+    @Test
+    fun theProcessStateLeavesOutWhatItCouldNotRead() {
+        val f = processStateFields(300, powerSave = true, charging = null, batteryPct = -1)
+        assertFalse("charging" in f)
+        assertFalse("batteryPct" in f)
+        assertEquals(300, f["procImportance"])
+    }
 }
