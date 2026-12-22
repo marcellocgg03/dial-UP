@@ -734,15 +734,13 @@ class YouTubeApp(
         }
     }
 
-    /** A cast that is paused or stopped always ends once its senders are lost; a playing one only with the clear setting on. */
-    private fun lostCastEnds(status: PlayerStatus): Boolean =
-        status == PlayerStatus.PAUSED || status == PlayerStatus.STOPPED ||
-            (status != PlayerStatus.IDLE && options.clearOnCastEnd())
+    /** A cast that is paused or stopped ends once its senders are lost; a playing one plays on. */
+    private fun lostCastEnds(status: PlayerStatus): Boolean = status == PlayerStatus.PAUSED || status == PlayerStatus.STOPPED
 
     /**
-     * A cast that lost every sender without a goodbye is ended after the grace time and the speaker emptied, when
-     * [lostCastEnds] says so: nobody is expected to take it up again. Called on every change of the sender list or of the
-     * player's [status].
+     * A cast that lost every sender without a goodbye keeps playing, but once it is paused or stopped nobody is expected to
+     * take it up again: after the grace time it is ended and the speaker emptied. Called on every change of the sender list or
+     * of the player's [status].
      */
     private fun watchLostSenders(status: PlayerStatus) = synchronized(lostLock) {
         val ending = state == AppState.RUNNING && connected.isEmpty() && implicitlyDisconnected.isNotEmpty() &&
