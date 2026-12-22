@@ -57,8 +57,6 @@ data class ReceiverDeps(
     val onCaller: (String) -> Unit = {},
     /** A lounge sender connected to the speaker named first (its current DIAL friendly name); the sender carries its own device name. */
     val onSenderConnected: (speaker: String, sender: Sender) -> Unit = { _, _ -> },
-    /** See [AppOptions.clearOnCastEnd]. */
-    val clearOnCastEnd: () -> Boolean = { false },
 )
 
 /**
@@ -77,10 +75,7 @@ class YouTubeCastReceiver(
 ) : CastReceiver {
     private val app = YouTubeApp(
         player,
-        AppOptions(
-            options.screenName, options.brand, options.model, options.dataStore,
-            clearOnCastEnd = deps.clearOnCastEnd,
-        ),
+        AppOptions(options.screenName, options.brand, options.model, options.dataStore),
         deps.http,
         deps.endpoints,
         deps.sink,

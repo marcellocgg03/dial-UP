@@ -25,7 +25,6 @@
 
 ### Changed
 
-- **With *Clear the renderer when a cast ends* on, a cast YouTube lost now ends even while it plays.** If the phone is not back within 5 minutes, the speaker is stopped and emptied. This also covers a YouTube app that was killed and not reopened in that time. With the setting off, the speaker keeps playing as before. Tested with JVM tests, and on a phone with the setting on, after force-stopping YouTube and renewing the connection from a debug build.
 - **The notification's *Stop* button is now *Turn off*.** It switches the bridge off, as before.
 - **Internal: fewer false CI failures.** The checks that wait for something in the tests now fail where they wait, and the CI run keeps the test results of a failed run. A pre-push step runs the style checks before a push (`tools/install-hooks.sh`).
 

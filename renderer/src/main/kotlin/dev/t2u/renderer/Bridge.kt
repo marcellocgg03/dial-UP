@@ -652,7 +652,6 @@ class Bridge(net: BridgeNetwork, private val deps: BridgeDeps) {
                     bindHost = net.wifiIp.hostAddress.orEmpty(),
                     accessPolicy = policy::allowsHttp,
                     onCaller = { remote -> recentSources?.note(remote) },
-                    clearOnCastEnd = deps.clearOnCastEnd ?: { deps.config.clearOnCastEnd },
                     onSenderConnected = { speaker, sender ->
                         deps.onSenderConnected(speaker, sender.name, recentSources?.mostRecent())
                     },

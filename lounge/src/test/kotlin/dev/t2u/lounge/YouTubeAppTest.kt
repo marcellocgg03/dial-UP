@@ -1372,19 +1372,6 @@ class YouTubeAppTest {
     }
 
     @Test
-    fun withTheClearSettingAPlayingCastWithoutItsSenderIsEnded() = run {
-        val a = startedApp(lostOptions().copy(clearOnCastEnd = { true }))
-        connect()
-        castAndPlay("VID00000001")
-        assertTrue(a.refreshSessionNow("cl"))
-
-        awaitUntil(what = "cast ended") { player.status == PlayerStatus.IDLE }
-
-        assertEquals(listOf("dev-1" to true), disconnects.toList())
-        assertTrue("abandon" in player.calls, "${player.calls}")
-    }
-
-    @Test
     fun aDisconnectEndsAPlayingCastWithoutItsSender() = run {
         val a = playingThenReBound()
         awaitUntil(what = "sender dropped") { a.connectedSenders.isEmpty() }
