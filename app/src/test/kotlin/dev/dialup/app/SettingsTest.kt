@@ -259,6 +259,14 @@ class SettingsTest {
     }
 
     @Test
+    fun aFreshFdroidInstallStartsWithTheAppUpdateCheckOff() {
+        val f = File(dir, SETTINGS_FILE)
+        assertFalse(Settings(f, fdroid = true) { where, _ -> errors.add(where) }.data.value.updateCheckEnabled, "F-Droid")
+        assertTrue(Settings(f, fdroid = false) { where, _ -> errors.add(where) }.data.value.updateCheckEnabled, "GitHub")
+        assertTrue(errors.isEmpty())
+    }
+
+    @Test
     fun anFdroidUserCanTurnTheYtdlpUpdateOnAndItSurvivesARestart() {
         val f = File(dir, SETTINGS_FILE)
         Settings(f, fdroid = true) { where, _ -> errors.add(where) }.update { it.copy(ytdlpAutoUpdate = true) }
