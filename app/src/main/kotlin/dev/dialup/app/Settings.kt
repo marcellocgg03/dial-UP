@@ -282,7 +282,7 @@ class Settings(
 ) {
     private val lock = Any()
     private var extras: Map<String, JsonElement> = emptyMap()
-    private val state = MutableStateFlow(AppSettingsData(ytdlpAutoUpdate = !fdroid))
+    private val state = MutableStateFlow(forBuild(AppSettingsData(ytdlpAutoUpdate = !fdroid)))
     private val mode = MutableStateFlow(DEFAULT_DIAL_ACCESS)
 
     /** What a restart would read for [AppSettingsData.dialAccess]: the last value known to be in the file. */
