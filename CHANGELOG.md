@@ -1,9 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.3.5
 
 ### Fixed
 
+- **A fresh F-Droid build no longer looks for app updates.** Before any setting was saved, a build made with `-Pfdroid=true` asked GitHub for a new release. The GitHub build was not affected. Tested with JVM tests; not tried on a phone.
 - **A YouTube Music session the server refuses is replaced instead of retried forever.** On 12-14 the server took the saved screen id for a token but refused it at bind (HTTP 403), so the session ended, the cast was cleared, and every retry failed the same way. A saved id the bind refuses is now replaced once, like one the token service refuses. Tested with JVM tests; not tried on a phone.
 - **A video picked right after another is no longer ignored:** the older one's load could take its place. A pick made while Next was loading no longer loads twice.
 - **The audio converter no longer connects to YouTube without checking the server's certificate.** When the app's own relay failed, ffmpeg fetched the stream address itself, and the bundled ffmpeg does not check certificates. All network reads now go through the relay, with a fresh lookup as the second try and the yt-dlp download as the last. YouTube live streams, never tested, may not play. Tested with JVM tests; not tried on a phone.
